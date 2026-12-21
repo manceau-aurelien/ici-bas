@@ -1,0 +1,546 @@
+'use strict';
+// ===== Ici-Bas · dessin des habitants et des animaux (en direct, pour les animer) =====
+
+const Persos = (() => {
+  const TRAIT = '#2a1e18';
+  const CORPS = {
+    humain: { larg: 7, haut: 16, jambe: 13, tete: 8.2 },
+    sylvain: { larg: 6, haut: 17.5, jambe: 15, tete: 7.8 },
+    nain: { larg: 9, haut: 14, jambe: 9, tete: 8.6 },
+    orque: { larg: 8.5, haut: 17, jambe: 13, tete: 8.6 }
+  };
+  const GRIS = '#d8d6d0';
+
+  function couleurCheveux(h, a) {
+    const R = RACES[h.race];
+    const v = clamp((a - R.vieux) / Math.max(1, (R.vie[0] - R.vieux)), 0, 1);
+    return v > 0 ? melangeCoul(h.app.cheveux, GRIS, 0.35 + v * 0.65) : h.app.cheveux;
+  }
+
+  // Pose : angles des membres selon l'activité
+  function pose(h, t) {
+    const p = { jA: 0, jB: 0, bA: 0.25, bB: -0.15, y: 0, rot: 0, assis: false, couche: false, genou: false, outil: null, oA: 0, teteBas: 0, bouche: 0, deuxMains: false };
+    const anim = h.anim;
+    const ph = h.pasAnim;
+    if (h.marche && !['danse', 'nage'].includes(anim)) {
+      const s = Math.sin(ph);
+      p.jA = s * 0.55; p.jB = -s * 0.55; p.bA = -s * 0.6 + 0.1; p.bB = s * 0.6; p.y = -Math.abs(Math.cos(ph)) * 1.4;
+    } else p.y = Math.sin(t * 2 + h.id) * 0.35;
+    const T = h.animT;
+    const cycle = (per) => (T % per) / per;
+    switch (anim) {
+      case 'hache': case 'pioche': {
+        const c = cycle(0.7);
+        const a = c < 0.62 ? lerp(-0.7, -2.9, lisse(0, 1, c / 0.62)) : lerp(-2.9, -0.55, (c - 0.62) / 0.38);
+        p.bA = a; p.bB = a + 0.2; p.outil = anim; p.oA = 0; p.deuxMains = true; p.rot = c < 0.62 ? -0.08 : 0.12; break;
+      }
+      case 'houe': { const c = cycle(0.8); const a = c < 0.55 ? lerp(-0.5, -2.4, c / 0.55) : lerp(-2.4, -0.35, (c - 0.55) / 0.45); p.bA = a; p.bB = a + 0.25; p.outil = 'houe'; p.deuxMains = true; p.rot = 0.12; break; }
+      case 'faucille': { const c = cycle(0.6); p.bA = 0.4 + Math.sin(c * Math.PI * 2) * 0.7; p.bB = 0.2; p.outil = 'faucille'; p.rot = 0.25; p.genou = true; break; }
+      case 'seme': { const c = cycle(0.9); p.bA = -0.6 + Math.sin(c * Math.PI * 2) * 0.9; p.bB = 0.3; p.rot = 0.05; break; }
+      case 'cueille': { const c = cycle(0.8); p.bA = -1.5 + Math.sin(c * Math.PI * 2) * 0.35; p.bB = -1.1 + Math.cos(c * Math.PI * 2) * 0.3; p.rot = -0.05; break; }
+      case 'marteau': { const c = cycle(0.5); p.bA = c < 0.6 ? lerp(-0.6, -2.5, c / 0.6) : lerp(-2.5, -0.5, (c - 0.6) / 0.4); p.bB = 0.6; p.outil = 'marteau'; p.rot = 0.06; break; }
+      case 'peche': p.bA = -0.9; p.bB = -0.6; p.outil = 'canne'; p.deuxMains = true; p.assis = h.tache && h.tache.ponton ? false : true; break;
+      case 'mange': { const c = cycle(1.1); p.bA = c < 0.5 ? -2.4 : -0.4; p.bB = 0.3; p.assis = true; p.bouche = c < 0.5 ? 1 : 0; break; }
+      case 'parle': { p.bA = -0.4 + Math.sin(T * 5 + h.id) * 0.6; p.bB = 0.2 + Math.sin(T * 3.1) * 0.15; p.bouche = (Math.sin(T * 14 + h.id) > 0) ? 1 : 0; break; }
+      case 'assis': p.assis = true; p.bA = 0.5; p.bB = 0.4; break;
+      case 'dort': p.couche = true; break;
+      case 'danse': { const c = Math.sin(T * 7 + h.id); p.y = -Math.abs(c) * 4; p.bA = -2.6 + c * 0.4; p.bB = -2.6 - c * 0.4; p.jA = c * 0.4; p.jB = -c * 0.4; break; }
+      case 'joue': { const c = Math.sin(T * 6 + h.id); p.y = -Math.abs(c) * 3; p.bA = -2.4; p.bB = -2.2; break; }
+      case 'prie': p.genou = true; p.bA = -1.2; p.bB = -1.1; p.teteBas = 0.25; break;
+      case 'pleure': p.bA = -2.3; p.bB = 0.2; p.teteBas = 0.35; p.y = Math.sin(T * 8) * 0.4; break;
+      case 'combat': { const c = cycle(0.9); p.bA = c < 0.5 ? lerp(-0.6, -2.7, c / 0.5) : lerp(-2.7, -0.5, (c - 0.5) / 0.5); p.bB = -0.6; p.rot = c < 0.5 ? -0.06 : 0.1; break; }
+      case 'arc': p.bA = -1.55; p.bB = -1.5; p.outil = 'arc'; p.oA = 0; break;
+      case 'nage': p.nage = true; p.bA = -2 + Math.sin(T * 6) * 0.8; p.bB = -2 - Math.sin(T * 6) * 0.8; break;
+      case 'idle': break;
+    }
+    return p;
+  }
+
+  function outilDeMetier(h) {
+    switch (h.metier) {
+      case 'bucheron': return 'hache';
+      case 'mineur': return 'pioche';
+      case 'fermier': return 'houe';
+      case 'pecheur': return 'canne';
+      case 'chasseur': return 'arc';
+      case 'batisseur': case 'forgeron': return 'marteau';
+      case 'soldat': return h.race === 'sylvain' ? 'arc' : h.race === 'nain' ? 'hacheGuerre' : h.race === 'orque' ? 'couperet' : 'epee';
+    }
+    return null;
+  }
+
+  function dessinerOutil(ctx, outil, coulRoy) {
+    ctx.lineCap = 'round';
+    switch (outil) {
+      case 'hache': case 'hacheGuerre':
+        ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -13); ctx.stroke();
+        ctx.fillStyle = '#b8bcc4'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(6, -15); ctx.quadraticCurveTo(8, -10, 6, -6); ctx.lineTo(0, -9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = TRAIT; ctx.lineWidth = 1; ctx.stroke();
+        if (outil === 'hacheGuerre') { ctx.fillStyle = '#b8bcc4'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(-5, -15); ctx.quadraticCurveTo(-7, -10, -5, -6); ctx.lineTo(0, -9); ctx.fill(); ctx.stroke(); }
+        break;
+      case 'pioche':
+        ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -13); ctx.stroke();
+        ctx.strokeStyle = '#8a8e96'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-7, -9); ctx.quadraticCurveTo(0, -16, 7, -9); ctx.stroke(); break;
+      case 'houe':
+        ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(0, -18); ctx.stroke();
+        ctx.strokeStyle = '#8a8e96'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(5, -15); ctx.stroke(); break;
+      case 'faucille':
+        ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -4); ctx.stroke();
+        ctx.strokeStyle = '#c8ccd4'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(3, -6, 5, Math.PI, Math.PI * 2.2); ctx.stroke(); break;
+      case 'marteau':
+        ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -9); ctx.stroke();
+        ctx.fillStyle = '#7a7e86'; ctx.fillRect(-3.5, -12, 7, 4); ctx.strokeStyle = TRAIT; ctx.lineWidth = 0.8; ctx.strokeRect(-3.5, -12, 7, 4); break;
+      case 'canne':
+        ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(0, -26); ctx.stroke(); break;
+      case 'arc':
+        ctx.strokeStyle = '#7a4a24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-2, -4, 11, -1.2, 1.2); ctx.stroke();
+        ctx.strokeStyle = '#e8e0d0'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-2 + Math.cos(-1.2) * 11, -4 + Math.sin(-1.2) * 11); ctx.lineTo(-6, -4); ctx.lineTo(-2 + Math.cos(1.2) * 11, -4 + Math.sin(1.2) * 11); ctx.stroke(); break;
+      case 'epee':
+        ctx.strokeStyle = '#d8dce4'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, -17); ctx.stroke();
+        ctx.strokeStyle = '#8a6a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-3, -2); ctx.lineTo(3, -2); ctx.stroke(); break;
+      case 'couperet':
+        ctx.strokeStyle = '#5a3a20'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -8); ctx.stroke();
+        ctx.fillStyle = '#9a9ea6'; ctx.beginPath(); ctx.moveTo(-1, -8); ctx.lineTo(7, -10); ctx.lineTo(8, -19); ctx.lineTo(-1, -17); ctx.closePath(); ctx.fill(); ctx.strokeStyle = TRAIT; ctx.lineWidth = 1; ctx.stroke(); break;
+      case 'baton':
+        ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 14); ctx.stroke(); break;
+      case 'torche':
+        ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -10); ctx.stroke();
+        ctx.fillStyle = '#ffb030'; ctx.beginPath(); ctx.ellipse(0, -13, 2.6, 4 + Math.sin(G.temps * 20) * 0.6, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff0a0'; ctx.beginPath(); ctx.ellipse(0, -12, 1.2, 2, 0, 0, 7); ctx.fill(); break;
+    }
+  }
+
+  function bras(ctx, x, y, ang, long, coulManche, peau, epais) {
+    const ex = x + Math.sin(-ang) * -long * -1, ey = y + Math.cos(ang) * long;
+    // angle 0 = bras le long du corps, négatif = vers l'avant et le haut
+    const dx = -Math.sin(ang) * -1, dy = Math.cos(ang);
+    const hx = x + Math.sin(-ang) * long, hy = y + dy * long;
+    ctx.strokeStyle = TRAIT; ctx.lineWidth = epais + 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = coulManche; ctx.lineWidth = epais; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (hx - x) * 0.7, y + (hy - y) * 0.7); ctx.stroke();
+    ctx.strokeStyle = peau; ctx.beginPath(); ctx.moveTo(x + (hx - x) * 0.7, y + (hy - y) * 0.7); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.fillStyle = peau; ctx.beginPath(); ctx.arc(hx, hy, epais * 0.62, 0, 7); ctx.fill();
+    return [hx, hy];
+  }
+  function jambe(ctx, x, y, ang, long, coul, chaussure, epais) {
+    const fx = x + Math.sin(ang) * long, fy = y + Math.cos(ang) * long;
+    ctx.strokeStyle = TRAIT; ctx.lineWidth = epais + 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.strokeStyle = coul; ctx.lineWidth = epais; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.fillStyle = chaussure; ctx.beginPath(); ctx.ellipse(fx + 1.4, fy, 3.2, 1.9, 0, 0, 7); ctx.fill();
+  }
+
+  // Dessine un habitant ; (sx, sy) = pieds à l'écran ; k = pixels par unité (64 unités = une case)
+  function habitant(ctx, h, sx, sy, k, t, o = {}) {
+    const a = age(h);
+    const R = RACES[h.race];
+    const C = CORPS[h.race];
+    const enfant = a < R.adulte;
+    const croissance = enfant ? clamp(0.5 + 0.5 * a / R.adulte, 0.5, 1) : 1;
+    const ech = croissance * R.taille;
+    const hauteurEcran = 42 * ech * k;
+    const coulRoy = o.couleur || '#cccccc';
+    if (hauteurEcran < 13) {
+      // vu de loin : un petit bonhomme simple mais lisible (habit, tête, cheveux)
+      const H_ = hauteurEcran, l = Math.max(2.2, H_ * 0.36), r = Math.max(1.4, H_ * 0.19);
+      const bob = h.marche ? Math.abs(Math.sin(h.pasAnim)) * H_ * 0.06 : 0;
+      ctx.fillStyle = 'rgba(20,20,10,0.25)'; ctx.beginPath(); ctx.ellipse(sx, sy, l * 0.9, l * 0.32, 0, 0, 7); ctx.fill();
+      const yb = sy - bob;
+      ctx.fillStyle = TRAIT; ctx.fillRect(sx - l / 2 - 0.7, yb - H_ * 0.66 - 0.7, l + 1.4, H_ * 0.66 + 0.7);
+      ctx.fillStyle = h.app.bas; ctx.fillRect(sx - l / 2, yb - H_ * 0.2, l, H_ * 0.2);
+      ctx.fillStyle = h.app.habit; ctx.fillRect(sx - l / 2, yb - H_ * 0.66, l, H_ * 0.47);
+      ctx.fillStyle = coulRoy; ctx.fillRect(sx - l / 2, yb - H_ * 0.24, l, Math.max(1, H_ * 0.06));
+      const ty = yb - H_ * 0.66 - r * 0.7;
+      ctx.fillStyle = TRAIT; ctx.beginPath(); ctx.arc(sx, ty, r + 0.7, 0, 7); ctx.fill();
+      ctx.fillStyle = h.app.peau; ctx.beginPath(); ctx.arc(sx, ty, r, 0, 7); ctx.fill();
+      ctx.fillStyle = h.app.coiffure === 'chauve' ? h.app.peau : h.app.cheveux; ctx.beginPath(); ctx.arc(sx, ty, r, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+      if (o.couronne) { ctx.fillStyle = '#f2c93a'; ctx.fillRect(sx - r * 0.8, ty - r * 1.6, r * 1.6, r * 0.7); }
+      return;
+    }
+    const p = pose(h, t);
+    const vieux = a >= R.vieux;
+    const teteEch = enfant ? 1 + (1 - croissance) * 0.75 : 1;
+    ctx.save();
+    ctx.translate(sx, sy);
+    // ombre
+    if (!p.nage) { ctx.fillStyle = 'rgba(20,20,10,0.26)'; ctx.beginPath(); ctx.ellipse(0, 0, 10 * ech * k, 3.4 * ech * k, 0, 0, 7); ctx.fill(); }
+    ctx.scale(k * ech * h.dir, k * ech);
+    if (p.couche) { ctx.rotate(-Math.PI / 2 * 0.98); ctx.translate(5, 10); }
+    if (p.nage) {
+      // dans l'eau : la tête et les bras
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.2;
+      const r = 9 + Math.sin(t * 4) * 1.5; ctx.beginPath(); ctx.ellipse(0, -2, r, r * 0.35, 0, 0, 7); ctx.stroke();
+      ctx.translate(0, 22);
+    }
+    const larg = C.larg, haut = C.haut, lj = C.jambe;
+    const hanche = -lj + (p.assis ? 6 : p.genou ? 5 : 0);
+    const epaule = hanche - haut + 3;
+    ctx.translate(0, p.y);
+    ctx.rotate(p.rot + (vieux && !p.couche ? 0.08 : 0));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const habit = h.app.habit;
+    const peau = h.app.peau;
+    const cheveux = couleurCheveux(h, a);
+    const habitS = assombrir(habit, 0.25);
+    const chaussure = '#3a2a1e';
+    const bas = h.metier === 'pretre' ? habit : h.app.bas;
+    // cheveux longs derrière
+    const tY = epaule - C.tete * teteEch + 1;
+    if (!p.nage && (h.app.coiffure === 'long' || h.app.coiffure === 'tresses')) {
+      ctx.fillStyle = cheveux; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(-3, tY + 6, 6 * teteEch, 10, 0.2, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    // queue de cheval
+    if (!p.nage && h.app.coiffure === 'queue') {
+      const sw = Math.sin(t * 6 + h.id) * (h.marche ? 0.4 : 0.1);
+      ctx.save(); ctx.translate(-C.tete * teteEch * 0.8, tY - 2); ctx.rotate(0.5 + sw);
+      ctx.fillStyle = cheveux; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(0, 6, 2.6, 7, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    // bébé dans le dos
+    if (o.bebe) {
+      ctx.fillStyle = '#efe4cc'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(-larg - 2, epaule + 6, 4.5, 6, 0.2, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = o.bebe; ctx.beginPath(); ctx.arc(-larg - 2, epaule - 1, 3.4, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    // bras arrière + jambe arrière
+    const epa = p.nage ? 0 : 3.4;
+    if (!p.nage) {
+      if (p.assis) {
+        ctx.strokeStyle = TRAIT; ctx.lineWidth = 6.5; ctx.beginPath(); ctx.moveTo(-1, hanche); ctx.lineTo(7, hanche); ctx.lineTo(7, 0); ctx.stroke();
+        ctx.strokeStyle = bas; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(-1, hanche); ctx.lineTo(7, hanche); ctx.lineTo(7, 0); ctx.stroke();
+      } else if (p.genou) {
+        ctx.strokeStyle = TRAIT; ctx.lineWidth = 6.5; ctx.beginPath(); ctx.moveTo(-1, hanche); ctx.lineTo(-3, -1); ctx.lineTo(-10, 0); ctx.stroke();
+        ctx.strokeStyle = bas; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(-1, hanche); ctx.lineTo(-3, -1); ctx.lineTo(-10, 0); ctx.stroke();
+      } else jambe(ctx, -1.5, hanche, p.jB, lj, assombrir(bas, 0.15), chaussure, 4.4);
+    }
+    bras(ctx, -1, epaule + 1.5, p.bB, haut * 0.72, habitS, assombrir(peau, 0.1), epa);
+    // bouclier au dos (soldats)
+    const outilMetier = outilDeMetier(h);
+    if (h.metier === 'soldat' && (outilMetier === 'epee' || outilMetier === 'hacheGuerre') && !p.couche) {
+      ctx.fillStyle = coulRoy; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(-larg + 1, epaule + 7, 6.5, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d8c070'; ctx.beginPath(); ctx.arc(-larg + 1, epaule + 7, 1.8, 0, 7); ctx.fill();
+    }
+    // corps
+    if (!p.nage) {
+      if (!p.assis && !p.genou) jambe(ctx, 1.5, hanche, p.jA, lj, bas, chaussure, 4.4);
+      else if (p.genou) { ctx.strokeStyle = TRAIT; ctx.lineWidth = 6.5; ctx.beginPath(); ctx.moveTo(1, hanche); ctx.lineTo(6, hanche + 1); ctx.lineTo(6, 0); ctx.stroke(); ctx.strokeStyle = bas; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(1, hanche); ctx.lineTo(6, hanche + 1); ctx.lineTo(6, 0); ctx.stroke(); }
+    }
+    const robe = (h.sexe === 'f' && h.race !== 'nain' && h.race !== 'orque' && !p.assis && h.metier !== 'soldat') || h.metier === 'pretre';
+    ctx.beginPath();
+    if (robe) { ctx.moveTo(-larg + 1, epaule); ctx.lineTo(larg - 1, epaule); ctx.lineTo(larg + 2, hanche + 5); ctx.lineTo(-larg - 2, hanche + 5); ctx.closePath(); }
+    else SPR.rectArrondi(ctx, -larg, epaule - 1, larg * 2, hanche - epaule + 3, 3.5);
+    ctx.fillStyle = habit; ctx.fill(); ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.6; ctx.stroke();
+    // ombre du côté
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(-larg + 0.5, epaule, 3, hanche - epaule + (robe ? 4 : 1));
+    // ceinture aux couleurs du royaume
+    ctx.fillStyle = coulRoy; ctx.fillRect(-larg + 0.6, hanche - 3, larg * 2 - 1.2, 2.6);
+    if (h.metier === 'forgeron') { ctx.fillStyle = '#5a3a24'; ctx.fillRect(-2, epaule + 3, larg + 1, hanche - epaule); }
+    if (h.metier === 'soldat' && h.race !== 'sylvain') { ctx.fillStyle = 'rgba(180,186,196,0.85)'; SPR.rectArrondi(ctx, -larg + 1, epaule, larg * 2 - 2, (hanche - epaule) * 0.6, 2); ctx.fill(); }
+    // porter quelque chose
+    if (h.porte && !p.couche) dessinerCharge(ctx, h.porte.res, larg, epaule, hanche, t);
+    // tête
+    ctx.save();
+    ctx.translate(0.5, epaule - 1);
+    ctx.rotate(p.teteBas);
+    ctx.scale(teteEch, teteEch);
+    const rT = C.tete;
+    const ty = -rT + 1;
+    // oreilles pointues
+    if (h.race === 'sylvain') { ctx.fillStyle = peau; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-3, ty - 1); ctx.lineTo(-9, ty - 9); ctx.lineTo(-1, ty - 4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    if (h.race === 'orque') { ctx.fillStyle = peau; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-4, ty); ctx.lineTo(-11, ty - 4); ctx.lineTo(-3, ty + 3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(0, ty, rT, 0, Math.PI * 2);
+    ctx.fillStyle = peau; ctx.fill(); ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.arc(0, ty, rT, Math.PI * 0.55, Math.PI * 1.45); ctx.fill();
+    // visage
+    const cligne = ((t * 0.9 + h.id * 0.37) % 4.3) < 0.13 || p.couche;
+    ctx.fillStyle = h.app.yeux;
+    if (cligne) { ctx.strokeStyle = '#2a1f1a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(1.6, ty - 0.5); ctx.lineTo(3.6, ty - 0.5); ctx.moveTo(5.4, ty - 0.5); ctx.lineTo(7.2, ty - 0.5); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.ellipse(2.6, ty - 0.8, 1.05, 1.45, 0, 0, 7); ctx.ellipse(6.3, ty - 0.8, 0.95, 1.4, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(2.9, ty - 1.3, 0.4, 0, 7); ctx.arc(6.5, ty - 1.3, 0.35, 0, 7); ctx.fill(); }
+    if (enfant || (h.sexe === 'f' && h.race !== 'orque')) { ctx.fillStyle = 'rgba(240,120,120,0.35)'; ctx.beginPath(); ctx.arc(5.8, ty + 2.6, 1.6, 0, 7); ctx.fill(); }
+    // bouche
+    ctx.strokeStyle = '#6a3a2a'; ctx.lineWidth = 0.9;
+    const heureux = h.humeur > 55 && h.anim !== 'pleure';
+    if (p.bouche) { ctx.fillStyle = '#5a2a1a'; ctx.beginPath(); ctx.ellipse(5.6, ty + 4, 1.4, 1.1, 0, 0, 7); ctx.fill(); }
+    else if (h.anim === 'pleure' || h.humeur < 30) { ctx.beginPath(); ctx.arc(5.6, ty + 5.5, 1.6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
+    else if (heureux) { ctx.beginPath(); ctx.arc(5.4, ty + 2.6, 1.8, 0.25, Math.PI - 0.6); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.moveTo(4.4, ty + 4); ctx.lineTo(6.6, ty + 4); ctx.stroke(); }
+    if (h.race === 'orque') { ctx.fillStyle = '#f4ecd8'; ctx.beginPath(); ctx.moveTo(4, ty + 4); ctx.lineTo(4.6, ty + 1.6); ctx.lineTo(5.3, ty + 4); ctx.moveTo(6.6, ty + 4); ctx.lineTo(7.2, ty + 1.8); ctx.lineTo(7.8, ty + 4); ctx.fill(); }
+    if (h.anim === 'pleure' && (t * 3 + h.id) % 1 < 0.5) { ctx.fillStyle = '#7ac8ff'; ctx.beginPath(); ctx.ellipse(3.2, ty + 2.5 + ((t * 3) % 1) * 3, 0.8, 1.2, 0, 0, 7); ctx.fill(); }
+    // barbe
+    if (h.app.barbe && a > R.adulte + 2) {
+      ctx.fillStyle = cheveux; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (h.race === 'nain') { ctx.moveTo(-2, ty + 1); ctx.quadraticCurveTo(-1, ty + 14, 4, ty + 15); ctx.quadraticCurveTo(9, ty + 12, 8.4, ty + 2); ctx.quadraticCurveTo(5.5, ty + 5, 2, ty + 3); ctx.closePath(); }
+      else { ctx.moveTo(0, ty + 2); ctx.quadraticCurveTo(2, ty + 8, 5, ty + 8); ctx.quadraticCurveTo(8, ty + 7, 8, ty + 2.5); ctx.quadraticCurveTo(5, ty + 4.5, 2, ty + 3); ctx.closePath(); }
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#5a2a1a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(4.6, ty + 4.6); ctx.lineTo(6.8, ty + 4.6); ctx.stroke();
+    }
+    // cheveux
+    dessinerCheveux(ctx, h, cheveux, rT, ty, t);
+    // couvre-chef
+    dessinerChapeau(ctx, h, rT, ty, coulRoy, o);
+    ctx.restore();
+    // bras avant + outil
+    let outil = p.outil || null;
+    if (!outil && h.torche) outil = 'torche';
+    if (!outil && !h.porte && (h.marche || p.assis === false) && outilMetier && !['parle', 'danse', 'joue', 'prie', 'pleure', 'mange', 'cueille', 'seme', 'dort', 'nage', 'assis'].includes(h.anim) && !enfant) outil = outilMetier;
+    if (h.anim === 'combat') outil = outilMetier && ['epee', 'hacheGuerre', 'couperet'].includes(outilMetier) ? outilMetier : (h.metier === 'chasseur' ? 'arc' : null);
+    if (!outil && vieux && !p.assis && !p.couche) outil = 'baton';
+    let bA = p.bA;
+    const enAction = !!p.outil || h.anim === 'combat';
+    if (outil === 'baton') bA = -0.35;
+    if (outil === 'torche') bA = -1.2;
+    if (h.porte && h.porte.res === 'bois') bA = -2.6;
+    const main = bras(ctx, 1, epaule + 1.5, bA, haut * 0.72, habit, peau, epa);
+    if (outil && !p.couche) {
+      ctx.save(); ctx.translate(main[0], main[1]);
+      let rot;
+      if (outil === 'canne') rot = 0.98;
+      else if (outil === 'arc') rot = 0;
+      else if (outil === 'baton') rot = 0;
+      else if (outil === 'torche') rot = -0.2;
+      else if (enAction) rot = bA + Math.PI;
+      else rot = bA * 0.4 + 2.6; // l'outil tenu le long du corps
+      ctx.rotate(rot);
+      dessinerOutil(ctx, outil, coulRoy);
+      ctx.restore();
+    }
+    ctx.restore();
+    // le fil de pêche, en coordonnées écran
+    if (o.ligne && h.anim === 'peche') {
+      const bout = { x: sx + h.dir * (22 * k * ech), y: sy - 40 * k * ech };
+      ctx.strokeStyle = 'rgba(240,240,230,0.8)'; ctx.lineWidth = Math.max(0.6, k * 0.6);
+      ctx.beginPath(); ctx.moveTo(bout.x, bout.y); ctx.quadraticCurveTo((bout.x + o.ligne.x) / 2, Math.max(bout.y, o.ligne.y) + 4 * k, o.ligne.x, o.ligne.y); ctx.stroke();
+      const b = Math.sin(t * 5 + h.id) * 1.2 * k;
+      ctx.fillStyle = '#e83a2a'; ctx.beginPath(); ctx.arc(o.ligne.x, o.ligne.y + b, 2.2 * k, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(o.ligne.x, o.ligne.y + b - 1.2 * k, 1.1 * k, 0, 7); ctx.fill();
+    }
+  }
+
+  function dessinerCharge(ctx, res, larg, epaule, hanche, t) {
+    ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.2;
+    if (res === 'bois') {
+      ctx.save(); ctx.translate(-2, epaule - 3); ctx.rotate(-0.25);
+      ctx.fillStyle = '#8a5a34'; SPR.rectArrondi(ctx, -13, -3, 24, 6, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d8b07a'; ctx.beginPath(); ctx.ellipse(11, 0, 2, 3, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (res === 'pierre' || res === 'fer' || res === 'or') {
+      ctx.fillStyle = '#b8a07a'; ctx.beginPath(); ctx.ellipse(-larg - 3, epaule + 6, 6, 7.5, -0.2, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = res === 'or' ? '#f2cf3a' : res === 'fer' ? '#b87a5a' : '#9a958d';
+      ctx.beginPath(); ctx.arc(-larg - 4, epaule, 2.4, 0, 7); ctx.arc(-larg - 1, epaule + 1, 2, 0, 7); ctx.fill();
+    } else if (res === 'nourriture') {
+      ctx.fillStyle = '#b8884a'; ctx.beginPath(); ctx.moveTo(larg - 2, hanche - 9); ctx.lineTo(larg + 9, hanche - 9); ctx.lineTo(larg + 7, hanche - 1); ctx.lineTo(larg, hanche - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+      const cs = ['#d83a2a', '#e8c45a', '#6ab04a'];
+      for (let i = 0; i < 3; i++) { ctx.fillStyle = cs[i]; ctx.beginPath(); ctx.arc(larg + 1 + i * 2.6, hanche - 10, 1.8, 0, 7); ctx.fill(); }
+    } else if (res === 'eau') {
+      ctx.fillStyle = '#8a6a44'; ctx.fillRect(larg - 1, hanche - 8, 7, 8); ctx.strokeRect(larg - 1, hanche - 8, 7, 8);
+      ctx.fillStyle = '#6ac0ff'; ctx.fillRect(larg, hanche - 8, 5, 2);
+    }
+  }
+
+  function dessinerCheveux(ctx, h, coul, r, ty, t) {
+    const c = h.app.coiffure;
+    ctx.fillStyle = coul; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.3;
+    if (c === 'chauve') { ctx.beginPath(); ctx.arc(-1, ty, r * 0.95, Math.PI * 0.75, Math.PI * 1.05); ctx.lineTo(-1, ty); ctx.fill(); return; }
+    ctx.beginPath();
+    if (c === 'crete') { ctx.moveTo(-6, ty - r + 2); ctx.quadraticCurveTo(-2, ty - r - 7, 4, ty - r - 3); ctx.quadraticCurveTo(1, ty - r + 1, -6, ty - r + 2); ctx.fill(); ctx.stroke(); return; }
+    // calotte
+    ctx.arc(0, ty, r + 0.6, Math.PI * 0.92, Math.PI * 1.98);
+    ctx.quadraticCurveTo(r * 0.5, ty - r * 0.55, r * 0.1, ty - r * 0.35);
+    if (c === 'mi' || c === 'long' || c === 'tresses' || c === 'chignon' || c === 'queue') ctx.lineTo(-r * 0.55, ty + r * 0.7);
+    else ctx.lineTo(-r * 0.75, ty + r * 0.25);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (c === 'herisse') { for (let i = 0; i < 4; i++) { const a = Math.PI * (1.1 + i * 0.22); ctx.beginPath(); ctx.moveTo(Math.cos(a) * r, ty + Math.sin(a) * r); ctx.lineTo(Math.cos(a) * (r + 4), ty + Math.sin(a) * (r + 4)); ctx.lineTo(Math.cos(a + 0.18) * r, ty + Math.sin(a + 0.18) * r); ctx.fill(); } }
+    if (c === 'chignon') { ctx.beginPath(); ctx.arc(-r * 0.65, ty - r * 0.7, 3.4, 0, 7); ctx.fill(); ctx.stroke(); }
+    if (c === 'tresses') { for (const dx of [-3, 2]) { ctx.beginPath(); ctx.ellipse(dx, ty + r + 3, 2, 5, 0, 0, 7); ctx.fill(); ctx.stroke(); } }
+  }
+
+  function dessinerChapeau(ctx, h, r, ty, coulRoy, o) {
+    ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.3;
+    if (o.couronne) {
+      ctx.fillStyle = '#f2c93a';
+      ctx.beginPath(); ctx.moveTo(-6, ty - r + 2); ctx.lineTo(-6, ty - r - 4); ctx.lineTo(-3, ty - r - 1); ctx.lineTo(0, ty - r - 6); ctx.lineTo(3, ty - r - 1); ctx.lineTo(6, ty - r - 4); ctx.lineTo(6, ty - r + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d23a3a'; ctx.beginPath(); ctx.arc(0, ty - r - 0.5, 1.2, 0, 7); ctx.fill();
+      return;
+    }
+    if (h.heros) { ctx.strokeStyle = '#f2c93a'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(0, ty, r + 0.4, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.strokeStyle = TRAIT; }
+    const m = estEnfant(h) ? null : h.metier;
+    switch (m) {
+      case 'fermier':
+        ctx.fillStyle = '#e2c46a'; ctx.beginPath(); ctx.ellipse(0, ty - r + 3, r + 5, 2.6, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, ty - r + 1, r * 0.7, r * 0.55, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#b5532f'; ctx.fillRect(-r * 0.7, ty - r + 0.6, r * 1.4, 1.4); break;
+      case 'mineur':
+        ctx.fillStyle = '#c8a040'; ctx.beginPath(); ctx.arc(0, ty - 1, r + 1, Math.PI, 0); ctx.fill(); ctx.stroke();
+        ctx.fillRect(-r - 2, ty - 1.5, 2 * r + 4, 2.2);
+        ctx.fillStyle = '#fff2b0'; ctx.beginPath(); ctx.arc(r - 1, ty - r * 0.6, 1.8, 0, 7); ctx.fill(); break;
+      case 'bucheron':
+        ctx.fillStyle = '#b83a2a'; ctx.beginPath(); ctx.moveTo(-r - 0.5, ty - 2); ctx.quadraticCurveTo(-2, ty - r - 8, r + 0.5, ty - 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f4ead8'; ctx.beginPath(); ctx.arc(-4, ty - r - 3, 1.8, 0, 7); ctx.fill(); break;
+      case 'pecheur':
+        ctx.fillStyle = '#3a5a8a'; ctx.beginPath(); ctx.ellipse(0, ty - r + 3, r + 3, 2.2, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, ty - r + 3, r * 0.75, Math.PI, 0); ctx.fill(); ctx.stroke(); break;
+      case 'chasseur':
+        ctx.fillStyle = '#4a6a3a'; ctx.beginPath(); ctx.arc(0, ty, r + 1.4, Math.PI * 0.85, Math.PI * 2.05); ctx.lineTo(-r * 0.4, ty + r * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#d83a2a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-3, ty - r); ctx.quadraticCurveTo(-8, ty - r - 6, -10, ty - r - 4); ctx.stroke(); break;
+      case 'batisseur':
+        ctx.fillStyle = '#e08a2a'; ctx.beginPath(); ctx.arc(0, ty - 1.5, r + 0.6, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill(); ctx.stroke(); break;
+      case 'pretre':
+        ctx.fillStyle = '#e8e2d2'; ctx.beginPath(); ctx.arc(0, ty, r + 1.6, Math.PI * 0.75, Math.PI * 2.05); ctx.lineTo(-r * 0.3, ty + r * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke(); break;
+      case 'soldat': {
+        const race = h.race;
+        if (race === 'sylvain') { ctx.fillStyle = '#4f8a4a'; ctx.beginPath(); ctx.moveTo(-r - 1, ty); ctx.quadraticCurveTo(-2, ty - r - 9, r + 1, ty - 1); ctx.quadraticCurveTo(0, ty - r * 0.5, -r - 1, ty); ctx.fill(); ctx.stroke(); }
+        else if (race === 'orque') { ctx.fillStyle = '#4a4a52'; ctx.beginPath(); ctx.arc(0, ty - 1, r + 1, Math.PI, 0); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#d8ccb0'; ctx.beginPath(); ctx.moveTo(-2, ty - r - 1); ctx.lineTo(0, ty - r - 7); ctx.lineTo(2, ty - r - 1); ctx.fill(); }
+        else { ctx.fillStyle = '#a8aeb8'; ctx.beginPath(); ctx.arc(0, ty - 1, r + 1, Math.PI, 0); ctx.fill(); ctx.stroke(); ctx.fillRect(-r - 3, ty - 2, 2 * r + 6, 2.4); ctx.strokeRect(-r - 3, ty - 2, 2 * r + 6, 2.4);
+          ctx.fillStyle = coulRoy; ctx.beginPath(); ctx.moveTo(-1, ty - r - 1); ctx.quadraticCurveTo(-7, ty - r - 7, -9, ty - r - 2); ctx.lineTo(-1, ty - r + 1); ctx.fill(); }
+        break;
+      }
+    }
+  }
+
+  // --- Animaux ---
+  const COUL_ANI = { mouton: ['#f2efe6', '#2a2420'], cerf: ['#9a6a42', '#7a5234'], lapin: ['#a89078', '#8a7460'], loup: ['#8a8a90', '#6a6a6e'], ours: ['#6a4a30', '#4a3220'], poule: ['#f6f2ea', '#d83a2a'] };
+  function animal(ctx, a, sx, sy, k, t) {
+    const E = ESPECES_ANI[a.esp];
+    const jeune = ageAns(a.naissance) < 1.2;
+    const ech = jeune ? 0.6 : 1;
+    const taille = { mouton: 1, cerf: 1.2, lapin: 0.5, loup: 1.1, ours: 1.5, poule: 0.45 }[a.esp] * ech;
+    if (24 * k * taille < 9) {
+      // vu de loin : une silhouette simple
+      const c = COUL_ANI[a.esp], l = 11 * k * taille, h = 6 * k * taille;
+      ctx.fillStyle = 'rgba(20,20,10,0.22)'; ctx.beginPath(); ctx.ellipse(sx, sy, l, h * 0.45, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = TRAIT; ctx.beginPath(); ctx.ellipse(sx, sy - h * 1.2, l + 0.7, h + 0.7, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = c[0]; ctx.beginPath(); ctx.ellipse(sx, sy - h * 1.2, l, h, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = c[1]; ctx.beginPath(); ctx.arc(sx + a.dir * l * 0.95, sy - h * 1.6, Math.max(1, h * 0.6), 0, 7); ctx.fill();
+      return;
+    }
+    ctx.save();
+    ctx.translate(sx, sy);
+    const kk = k * ech;
+    ctx.fillStyle = 'rgba(20,20,10,0.24)'; ctx.beginPath(); ctx.ellipse(0, 0, (a.esp === 'ours' ? 15 : a.esp === 'poule' || a.esp === 'lapin' ? 5 : 11) * kk, 3 * kk, 0, 0, 7); ctx.fill();
+    ctx.scale(kk * a.dir, kk);
+    if (a.nage) ctx.translate(0, 8);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.4;
+    const ph = a.pasAnim;
+    const pas = a.marche ? Math.sin(ph) : 0;
+    const broute = a.anim === 'broute' || a.anim === 'picore' || a.anim === 'mange';
+    const pattes = (xs, y0, l, coul, ep) => {
+      ctx.strokeStyle = TRAIT; ctx.lineWidth = ep + 1.6;
+      xs.forEach((x, i) => { const s = (i % 2 ? pas : -pas) * 0.5; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x + Math.sin(s) * l, y0 + Math.cos(s) * l); ctx.stroke(); });
+      ctx.strokeStyle = coul; ctx.lineWidth = ep;
+      xs.forEach((x, i) => { const s = (i % 2 ? pas : -pas) * 0.5; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x + Math.sin(s) * l, y0 + Math.cos(s) * l); ctx.stroke(); });
+      ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.4;
+    };
+    if (a.touche > 0) ctx.globalAlpha = 0.6;
+    switch (a.esp) {
+      case 'mouton': {
+        pattes([-6, -2, 3, 7], -6, 6, '#2a2420', 2.2);
+        ctx.fillStyle = '#f4f2ea';
+        const bl = [[-6, -10, 6], [0, -12, 7], [6, -10, 6], [-2, -7, 6], [4, -7, 6]];
+        for (const [x, y, r] of bl) { ctx.beginPath(); ctx.arc(x, y, r + 1.4, 0, 7); ctx.fillStyle = TRAIT; ctx.fill(); }
+        ctx.fillStyle = '#ece8dc';
+        for (const [x, y, r] of bl) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+        ctx.fillStyle = '#ffffff';
+        for (const [x, y, r] of bl) { ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.5, 0, 7); ctx.fill(); }
+        const hy = broute ? -5 : -12;
+        ctx.fillStyle = '#2a2420'; ctx.beginPath(); ctx.ellipse(11, hy, 4, 3.2, 0.3, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(8.5, hy - 2.5, 2.2, 1.2, -0.6, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(12, hy - 1, 0.7, 0, 7); ctx.fill();
+        break;
+      }
+      case 'cerf': {
+        pattes([-8, -5, 5, 8], -13, 13, '#7a5234', 2);
+        ctx.fillStyle = '#9a6a42'; ctx.beginPath(); ctx.ellipse(0, -16, 11, 6, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f2ead8'; ctx.beginPath(); ctx.ellipse(-10, -17, 2, 2.4, 0, 0, 7); ctx.fill();
+        if (jeune) { ctx.fillStyle = '#f2ead8'; for (const [x, y] of [[-4, -18], [0, -19], [4, -17], [-2, -15]]) { ctx.beginPath(); ctx.arc(x, y, 1, 0, 7); ctx.fill(); } }
+        const hy = broute ? -10 : -26, hx = broute ? 13 : 10;
+        ctx.fillStyle = '#9a6a42'; ctx.beginPath(); ctx.moveTo(6, -19); ctx.lineTo(hx - 1, hy + 2); ctx.lineTo(hx + 3, hy + 3); ctx.lineTo(9, -15); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(hx + 2, hy, 4.5, 3, 0.3, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#2a2420'; ctx.beginPath(); ctx.arc(hx + 3, hy - 0.8, 0.8, 0, 7); ctx.arc(hx + 6.2, hy + 1, 0.9, 0, 7); ctx.fill();
+        if (a.sexe === 'h' && !jeune) { ctx.strokeStyle = '#d8c8a0'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(hx, hy - 2); ctx.lineTo(hx - 3, hy - 9); ctx.lineTo(hx - 6, hy - 11); ctx.moveTo(hx - 3, hy - 9); ctx.lineTo(hx - 1, hy - 13); ctx.moveTo(hx + 2, hy - 2); ctx.lineTo(hx + 4, hy - 9); ctx.lineTo(hx + 2, hy - 12); ctx.stroke(); }
+        break;
+      }
+      case 'lapin': {
+        const saut = a.marche ? -Math.abs(Math.sin(ph * 0.8)) * 4 : 0;
+        ctx.translate(0, saut);
+        ctx.fillStyle = '#a89078'; ctx.beginPath(); ctx.ellipse(0, -4, 5.5, 4, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(5, -7, 3, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(4, -12, 1.2, 3.6, -0.2, 0, 7); ctx.ellipse(6, -12, 1.2, 3.6, 0.2, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-5.5, -4, 1.8, 0, 7); ctx.fill();
+        ctx.fillStyle = '#2a2420'; ctx.beginPath(); ctx.arc(6.3, -7.5, 0.7, 0, 7); ctx.fill();
+        break;
+      }
+      case 'loup': {
+        pattes([-8, -5, 5, 8], -11, 11, '#6a6a6e', 2.2);
+        ctx.fillStyle = '#8a8a90'; ctx.beginPath(); ctx.moveTo(-10, -14); ctx.quadraticCurveTo(-18, -16, -19, -8); ctx.quadraticCurveTo(-14, -12, -10, -11); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, -14, 11, 5.4, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#c8c8cc'; ctx.beginPath(); ctx.ellipse(1, -11.5, 7, 2.2, 0, 0, 7); ctx.fill();
+        const att = a.anim === 'attaque' ? Math.sin(t * 20) * 2 : 0;
+        const hy = (broute ? -8 : -17) + att;
+        ctx.fillStyle = '#8a8a90'; ctx.beginPath(); ctx.ellipse(11, hy, 5, 4, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(14, hy - 1); ctx.lineTo(19, hy + 1); ctx.lineTo(14, hy + 3); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(8, hy - 3); ctx.lineTo(9, hy - 9); ctx.lineTo(12, hy - 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = a.etat === 'chasse' ? '#e8c020' : '#2a2420'; ctx.beginPath(); ctx.arc(13, hy - 1, 0.9, 0, 7); ctx.fill();
+        break;
+      }
+      case 'ours': {
+        pattes([-10, -6, 6, 10], -10, 9, '#4a3220', 4);
+        ctx.fillStyle = '#6a4a30'; ctx.beginPath(); ctx.ellipse(0, -16, 15, 9, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.ellipse(-3, -20, 9, 3.5, 0, 0, 7); ctx.fill();
+        const hy = broute ? -10 : -19;
+        ctx.fillStyle = '#6a4a30'; ctx.beginPath(); ctx.arc(14, hy, 6, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(11, hy - 5, 2.4, 0, 7); ctx.arc(16, hy - 5.5, 2.4, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#c8a07a'; ctx.beginPath(); ctx.ellipse(18, hy + 1.5, 3, 2.2, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#1a1410'; ctx.beginPath(); ctx.arc(15.5, hy - 1, 0.9, 0, 7); ctx.arc(20, hy + 1, 1, 0, 7); ctx.fill();
+        break;
+      }
+      case 'poule': {
+        pattes([-1, 2], -4, 4, '#e0a030', 1.2);
+        ctx.fillStyle = '#f6f2ea'; ctx.beginPath(); ctx.ellipse(0, -7, 5.5, 4.5, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-5, -8); ctx.lineTo(-8, -12); ctx.lineTo(-4, -10); ctx.fill(); ctx.stroke();
+        const pic = a.anim === 'picore' ? 4 : 0;
+        ctx.beginPath(); ctx.arc(5, -11 + pic, 2.8, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d83a2a'; ctx.beginPath(); ctx.arc(5, -14 + pic, 1.4, 0, 7); ctx.fill();
+        ctx.fillStyle = '#e8a030'; ctx.beginPath(); ctx.moveTo(7.5, -11.5 + pic); ctx.lineTo(10, -10.5 + pic); ctx.lineTo(7.5, -9.5 + pic); ctx.fill();
+        ctx.fillStyle = '#2a2420'; ctx.beginPath(); ctx.arc(5.8, -11.6 + pic, 0.6, 0, 7); ctx.fill();
+        break;
+      }
+    }
+    ctx.restore();
+  }
+
+  function bateau(ctx, b, sx, sy, k, t, coul) {
+    ctx.save(); ctx.translate(sx, sy); ctx.scale(k * b.dir, k);
+    const roulis = Math.sin(t * 2 + b.id) * 0.04; ctx.rotate(roulis);
+    ctx.lineJoin = 'round'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.6;
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(0, 2, 30, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7a5232'; ctx.beginPath(); ctx.moveTo(-26, -8); ctx.lineTo(26, -8); ctx.quadraticCurveTo(22, 4, 14, 5); ctx.lineTo(-18, 5); ctx.quadraticCurveTo(-26, 2, -26, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-24, -3); ctx.lineTo(22, -3); ctx.stroke();
+    ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, -50); ctx.stroke();
+    const gonfle = 4 + Math.sin(t * 1.5) * 1.5;
+    ctx.fillStyle = '#f4ecd8'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(1, -48); ctx.quadraticCurveTo(18 + gonfle, -32, 2, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = coul; ctx.beginPath(); ctx.moveTo(1, -40); ctx.quadraticCurveTo(12 + gonfle * 0.8, -32, 2, -24); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = coul; ctx.beginPath(); ctx.moveTo(0, -50); ctx.lineTo(-9 + Math.sin(t * 6) * 1.5, -47); ctx.lineTo(0, -44); ctx.fill();
+    // têtes des passagers
+    const n = Math.min(4, b.passagers ? b.passagers.length : 0);
+    for (let i = 0; i < n; i++) { const h = G.habs.get(b.passagers[i]); ctx.fillStyle = h ? h.app.peau : '#e0b090'; ctx.beginPath(); ctx.arc(-16 + i * 7, -11, 3.2, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // Petit portrait pour la fiche (grand dessin du personnage)
+  function portrait(canvas, h, coul) {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const g = ctx.createRadialGradient(canvas.width / 2, canvas.height * 0.55, 10, canvas.width / 2, canvas.height * 0.55, canvas.width * 0.7);
+    g.addColorStop(0, '#f3ead6'); g.addColorStop(1, '#cbbd9c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const copie = Object.assign({}, h, { anim: h.anim === 'dort' ? '' : (h.anim === 'nage' ? '' : h.anim), marche: false, dir: 1 });
+    const v = villageDe(h), r = v ? G.roys.get(v.roy) : null;
+    const R = RACES[h.race];
+    const a = age(h);
+    const ech = (a < R.adulte ? clamp(0.5 + 0.5 * a / R.adulte, 0.5, 1) : 1) * R.taille;
+    const k = canvas.height / (40 * ech);
+    habitant(ctx, copie, canvas.width / 2 - 3 * k * ech, canvas.height + 13 * k * ech, k, G.temps, { couleur: coul, couronne: r && r.souverain === h.id });
+  }
+
+  return { habitant, animal, bateau, portrait, outilDeMetier };
+})();

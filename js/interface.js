@@ -1,0 +1,520 @@
+'use strict';
+// ===== Ici-Bas · l'interface : barres, fiches, chronique, royaumes, favoris, courbes, options =====
+
+const Interface = (() => {
+  const $ = id => document.getElementById(id);
+  let fiche = null;            // { type: 'hab'|'mort'|'vil'|'roy'|'bat'|'ani', id }
+  let fenetre = null;
+  let filtre = 'tout';
+  let categorie = 'divin';
+  let tMaj = 0, tFiche = 0, tMini = 0;
+  let actifUI = false;
+  const ICONES = { naissance: '👶', mort: '🕯️', mariage: '💍', fondation: '🏘️', royaume: '👑', guerre: '⚔️', paix: '🕊️', catastrophe: '🔥', divin: '✨', exploit: '🏅', divers: '📜' };
+
+  function init() {
+    // vitesses
+    $('vitesses').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Jeu.regler(+b.dataset.v); });
+    document.querySelectorAll('[data-fen]').forEach(b => b.addEventListener('click', () => basculerFenetre(b.dataset.fen)));
+    document.querySelectorAll('[data-fermer]').forEach(b => b.addEventListener('click', () => fermerFenetre()));
+    // onglets et pouvoirs
+    const onglets = $('onglets');
+    for (const c of CATEGORIES) {
+      const b = document.createElement('button');
+      b.dataset.cat = c.id; b.innerHTML = `<span>${c.ic}</span>${c.nom}`;
+      b.addEventListener('click', () => { categorie = c.id; dessinerPouvoirs(); Son.jouer('clic'); });
+      onglets.appendChild(b);
+    }
+    dessinerPouvoirs();
+    $('taillePinceau').addEventListener('input', e => { Pouvoirs.rayon = +e.target.value; });
+    $('fiche').addEventListener('click', e => { if (e.target.closest('#fCorps [data-a="fermer"]')) fermerFiche(); });
+    // liens partout (fiches, fenêtres, annonces)
+    document.body.addEventListener('click', e => {
+      const l = e.target.closest('[data-lien]');
+      if (!l) return;
+      e.stopPropagation();
+      const [type, id] = l.dataset.lien.split(':');
+      ouvrir({ type, id: +id }, true);
+    });
+    // minicarte
+    const mc = $('miniCanvas');
+    const allerMini = e => {
+      const r = mc.getBoundingClientRect();
+      Rendu.cam.x = (e.clientX - r.left) / r.width * M.W; Rendu.cam.y = (e.clientY - r.top) / r.height * M.H; Rendu.cam.suivre = 0;
+    };
+    let mcBas = false;
+    mc.addEventListener('pointerdown', e => { mcBas = true; allerMini(e); });
+    window.addEventListener('pointermove', e => { if (mcBas) allerMini(e); });
+    window.addEventListener('pointerup', () => { mcBas = false; });
+  }
+
+  function dessinerPouvoirs() {
+    document.querySelectorAll('#onglets button').forEach(b => b.classList.toggle('actif', b.dataset.cat === categorie));
+    const zone = $('pouvoirs');
+    zone.innerHTML = '';
+    for (const p of POUVOIRS.filter(p => p.cat === categorie)) {
+      const b = document.createElement('button');
+      b.innerHTML = `<span class="i">${p.ic}</span><span class="n">${p.nom}</span>`;
+      b.classList.toggle('actif', Pouvoirs.actif === p.id);
+      b.addEventListener('click', () => { choisirPouvoir(p.id); });
+      b.addEventListener('mouseenter', e => infobulle(`<b>${p.nom}</b><br>${p.desc}`, e.clientX, e.clientY - 70));
+      b.addEventListener('mouseleave', () => infobulle(null));
+      zone.appendChild(b);
+    }
+    majAide();
+  }
+  function choisirPouvoir(id) {
+    Pouvoirs.choisir(id);
+    const p = Pouvoirs.def(id);
+    if (p.cat !== categorie) categorie = p.cat;
+    dessinerPouvoirs();
+    Son.jouer('clic');
+  }
+  function majAide() {
+    const p = Pouvoirs.def(Pouvoirs.actif);
+    $('aidePouvoir').textContent = p ? p.desc : '';
+    $('pinceau').querySelector('label').style.display = p && p.pinceau ? '' : 'none';
+  }
+
+  function montrerJeu(oui) {
+    actifUI = oui;
+    for (const id of ['haut', 'bas', 'minicarte']) $(id).classList.toggle('cache', !oui);
+    $('accueil').classList.toggle('cache', oui);
+    if (!oui) { fermerFenetre(); fermerFiche(); }
+  }
+
+  // --- annonces (à gauche) ---
+  function annoncer(e) {
+    if (!actifUI) return;
+    const fav = e.qui && e.qui.some(id => G.favoris.has(id));
+    if (e.imp < 1 && !fav) return;
+    if (Jeu.vitesse >= 30 && e.imp < 2 && !fav && e.type !== 'royaume' && e.type !== 'fondation') return;
+    const zone = $('annonces');
+    while (zone.children.length >= 5) zone.removeChild(zone.firstChild);
+    const d = document.createElement('div');
+    d.className = 'annonce ' + e.type + (fav ? ' fav' : '');
+    d.innerHTML = `<span class="ic">${fav ? '⭐' : ICONES[e.type] || '📜'}</span><span><span class="an">An ${e.an} · ${SAISONS[e.s]}</span>${echapper(e.texte)}</span>`;
+    d.addEventListener('click', () => {
+      if (e.x !== undefined) { Rendu.cam.x = e.x; Rendu.cam.y = e.y; Rendu.cam.suivre = 0; if (Rendu.cam.zc < 30) Rendu.cam.zc = 44; }
+      const vivant = (e.qui || []).find(id => G.habs.has(id));
+      if (vivant) ouvrir({ type: 'hab', id: vivant }, false);
+      d.remove();
+    });
+    zone.appendChild(d);
+    setTimeout(() => { d.classList.add('part'); setTimeout(() => d.remove(), 700); }, fav || e.imp >= 2 ? 9000 : 6500);
+  }
+  function message(t, duree = 2600) {
+    const m = $('message');
+    m.innerHTML = echapper(t).replace(/\n/g, '<br>'); m.classList.remove('cache');
+    clearTimeout(message._t);
+    message._t = setTimeout(() => m.classList.add('cache'), duree);
+  }
+  function infobulle(html, x, y) {
+    const b = $('infobulle');
+    if (!html) { b.classList.add('cache'); return; }
+    b.innerHTML = html; b.classList.remove('cache');
+    const w = b.offsetWidth, h = b.offsetHeight;
+    b.style.left = clamp(x + 14, 4, window.innerWidth - w - 4) + 'px';
+    b.style.top = clamp(y + 16, 4, window.innerHeight - h - 4) + 'px';
+  }
+  const echapper = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  // --- mise à jour régulière ---
+  function maj(dt) {
+    if (!actifUI || !G) return;
+    tMaj -= dt; tFiche -= dt; tMini -= dt;
+    if (tMaj <= 0) { tMaj = 0.25; majHaut(); }
+    if (tFiche <= 0 && fiche) { tFiche = 0.3; majFiche(); }
+    if (tMini <= 0) { tMini = 0.25; majMini(); }
+    if (fenetre === 'favoris' || fenetre === 'royaumes') { fenetre._t = (fenetre._t || 0); }
+  }
+  function majHaut() {
+    const s = indexSaison();
+    $('date').textContent = `An ${annee()} · ${SAISONS[s]}`;
+    const m = moment();
+    const ic = m === 'Nuit' ? '🌙' : m === 'Aube' ? '🌅' : m === 'Soir' ? '🌇' : '☀️';
+    const meteo = G.meteo.pluie > 0.3 ? (s === 3 ? ' ❄️' : ' 🌧️') : '';
+    $('heure').textContent = `${ic} ${m}${meteo}`;
+    let guerres = 0;
+    for (const r of G.roys.values()) guerres += r.guerres.length;
+    guerres /= 2;
+    $('compteurs').innerHTML = `<span title="Habitants">👥 <b>${G.habs.size}</b></span><span title="Villages">🏘️ <b>${G.vils.size}</b></span><span title="Royaumes">👑 <b>${G.roys.size}</b></span>`
+      + (guerres ? `<span title="Guerres en cours">⚔️ <b>${guerres}</b></span>` : '') + `<span title="Animaux">🐾 <b>${G.anis.size}</b></span>`;
+    document.querySelectorAll('#vitesses button').forEach(b => b.classList.toggle('actif', +b.dataset.v === Jeu.vitesse));
+    if (fenetre === 'favoris') remplirFavoris();
+  }
+  function majMini() {
+    const c = $('miniCanvas');
+    const k = Math.min(220 / M.W, 160 / M.H) * 1.0;
+    const w = Math.round(M.W * k), h = Math.round(M.H * k);
+    if (c.width !== w) { c.width = w; c.height = h; }
+    const x = c.getContext('2d');
+    x.imageSmoothingEnabled = true;
+    x.drawImage(Terrain.carte, 0, 0, w, h);
+    // territoires
+    x.globalAlpha = 0.45;
+    for (const v of G.vils.values()) {
+      const r = G.roys.get(v.roy);
+      if (!r) continue;
+      x.fillStyle = r.couleur; x.beginPath(); x.arc(v.x * k, v.y * k, v.rayon * k, 0, 7); x.fill();
+    }
+    x.globalAlpha = 1;
+    for (const v of G.vils.values()) { const r = G.roys.get(v.roy); x.fillStyle = r ? r.couleur : '#fff'; x.strokeStyle = '#000'; x.lineWidth = 1; x.beginPath(); x.arc(v.x * k, v.y * k, 2.5, 0, 7); x.fill(); x.stroke(); }
+    const cam = Rendu.cam;
+    x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 1.5;
+    x.strokeRect(cam.x0 * k, cam.y0 * k, (cam.x1 - cam.x0) * k, (cam.y1 - cam.y0) * k);
+  }
+
+  // --- fiches ---
+  function ouvrir(cible, centrer) {
+    if (!cible) return;
+    if (cible.type === 'hab' && !G.habs.has(cible.id) && G.morts.has(cible.id)) cible = { type: 'mort', id: cible.id };
+    fiche = { type: cible.type, id: cible.id };
+    $('fiche').classList.remove('cache');
+    $('fiche').innerHTML = '';
+    Rendu.selection = cible.type === 'hab' || cible.type === 'ani' ? cible.id : 0;
+    if (centrer) {
+      const p = positionDe(fiche);
+      if (p) { Rendu.cam.x = p.x; Rendu.cam.y = p.y; Rendu.cam.suivre = 0; if (Rendu.cam.zc < 34) Rendu.cam.zc = 48; }
+    }
+    construireFiche();
+    majFiche();
+  }
+  function positionDe(f) {
+    if (f.type === 'hab') { const h = G.habs.get(f.id); return h && { x: h.x, y: h.y }; }
+    if (f.type === 'ani') { const a = G.anis.get(f.id); return a && { x: a.x, y: a.y }; }
+    if (f.type === 'vil') { const v = G.vils.get(f.id); return v && { x: v.x, y: v.y }; }
+    if (f.type === 'bat') { const b = G.bats.get(f.id); return b && { x: b.x + b.w / 2, y: b.y + b.h / 2 }; }
+    if (f.type === 'roy') { const r = G.roys.get(f.id); const v = r && G.vils.get(r.capitale); return v && { x: v.x, y: v.y }; }
+    if (f.type === 'mort') { const t = [...G.objets.values()].find(o => o.type === 'tombe' && o.hab === f.id); return t && { x: t.x, y: t.y }; }
+    return null;
+  }
+  function fermerFiche() { fiche = null; $('fiche').classList.add('cache'); Rendu.selection = 0; }
+
+  const lienHab = (id, texte) => {
+    const h = G.habs.get(id) || G.morts.get(id);
+    if (!h) return '';
+    const mort = !G.habs.has(id);
+    return `<span class="lien ${mort ? 'mortt' : ''}" data-lien="hab:${id}">${echapper(texte || (h.prenom + ' ' + h.nom))}${mort ? ' †' : ''}</span>`;
+  };
+  const lienVil = v => v ? `<span class="lien" data-lien="vil:${v.id}">${echapper(v.nom)}</span>` : '';
+  const lienRoy = r => r ? `<span class="lien" data-lien="roy:${r.id}">${echapper(r.nom)}</span>` : '';
+
+  function construireFiche() {
+    const f = fiche;
+    const el = $('fiche');
+    if (f.type === 'hab' || f.type === 'mort') {
+      el.innerHTML = `<div class="fiche-tete"><canvas class="portrait" id="portrait" width="184" height="224"></canvas><div><h3 id="fNom"></h3><div class="titre-h" id="fTitre"></div><div class="sous" id="fSous"></div><div class="actions" id="fActions"></div></div></div>
+        <div class="activite" id="fAct"></div><div class="jauges" id="fJauges"></div>
+        <h4>Caractère</h4><div class="traits" id="fTraits"></div>
+        <h4>Famille</h4><div class="famille" id="fFamille"></div>
+        <h4>Sa vie</h4><ul class="bio" id="fBio"></ul>`;
+      el.querySelector('#fActions').addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.a === 'fav') { if (G.favoris.has(f.id)) G.favoris.delete(f.id); else G.favoris.add(f.id); majFiche(true); }
+        if (b.dataset.a === 'suivre') { Rendu.cam.suivre = Rendu.cam.suivre === f.id ? 0 : f.id; if (Rendu.cam.zc < 44) Rendu.cam.zc = 56; majFiche(true); }
+        if (b.dataset.a === 'fermer') fermerFiche();
+      });
+    } else {
+      el.innerHTML = `<div id="fCorps"></div>`;
+    }
+  }
+
+  function majFiche(force) {
+    const f = fiche;
+    if (!f) return;
+    if (f.type === 'hab') {
+      const h = G.habs.get(f.id);
+      if (!h) { if (G.morts.has(f.id)) { fiche = { type: 'mort', id: f.id }; construireFiche(); majFiche(); } else fermerFiche(); return; }
+      ficheHabitant(h, false, force);
+    } else if (f.type === 'mort') { const d = G.morts.get(f.id); if (!d) { fermerFiche(); return; } ficheHabitant(d, true, force); }
+    else if (f.type === 'vil') ficheVillage(G.vils.get(f.id));
+    else if (f.type === 'roy') ficheRoyaume(G.roys.get(f.id));
+    else if (f.type === 'bat') ficheBatiment(G.bats.get(f.id));
+    else if (f.type === 'ani') ficheAnimal(G.anis.get(f.id));
+  }
+
+  function ficheHabitant(h, mort, force) {
+    const el = $('fiche');
+    const v = mort ? null : villageDe(h);
+    const r = v ? G.roys.get(v.roy) : null;
+    const a = Math.floor(mort ? (h.deces - h.naissance) / AN : age(h));
+    const souverain = r && r.souverain === h.id;
+    const R = RACES[h.race];
+    const can = el.querySelector('#portrait');
+    if (can) {
+      if (mort) { if (!can._fait) { Persos.portrait(can, Object.assign({}, h, { anim: '', humeur: 60, dir: 1, pasAnim: 0, animT: 0, metier: h.metier || 'aucun', torche: false, porte: null, tache: null, enfants: h.enfants || [] }), '#999'); can._fait = true; const c = can.getContext('2d'); c.fillStyle = 'rgba(40,30,20,0.35)'; c.fillRect(0, 0, can.width, can.height); } }
+      else Persos.portrait(can, h, r ? r.couleur : '#bbbbbb');
+    }
+    el.querySelector('#fNom').innerHTML = `${souverain ? '👑 ' : ''}${echapper(h.prenom + ' ' + h.nom)}`;
+    el.querySelector('#fTitre').textContent = (souverain ? titreSouverain(r, h) + (h.titre ? ', ' : '') : '') + (h.titre ? '« ' + h.titre + ' »' : '') + (h.nomJeuneFille ? ` (née ${h.nomJeuneFille})` : '');
+    const metier = mort ? (METIERS[h.metier] || METIERS.aucun)[h.sexe === 'f' ? 1 : 0] : nomMetier(h);
+    el.querySelector('#fSous').innerHTML = `${h.sexe === 'f' ? R.singF : R.sing} · ${a} an${a > 1 ? 's' : ''} · ${metier}<br>` +
+      (mort ? `<span class="mortt">${h.vilNom ? 'de ' + echapper(h.vilNom) : ''}</span>` : v ? `${lienVil(v)}${r ? ' · ' + lienRoy(r) : ''}` : '<i>sans village</i>');
+    const fav = G.favoris.has(h.id);
+    const act = el.querySelector('#fActions');
+    const htmlA = `<button data-a="fav" class="${fav ? 'on' : ''}">${fav ? '★ Favori' : '☆ Favori'}</button>` + (mort ? '' : `<button data-a="suivre" class="${Rendu.cam.suivre === h.id ? 'on' : ''}">📍 ${Rendu.cam.suivre === h.id ? 'Suivi' : 'Suivre'}</button>`) + `<button data-a="fermer">✕</button>`;
+    if (act.innerHTML !== htmlA) act.innerHTML = htmlA;
+    if (mort) {
+      el.querySelector('#fAct').innerHTML = `🕯️ Mort${h.sexe === 'f' ? 'e' : ''} en l'an ${Math.floor(h.deces / AN) + 1}, ${echapper(h.cause)}.`;
+      el.querySelector('#fJauges').innerHTML = '';
+    } else {
+      const activite = h.dedans ? (h.tache && h.tache.type === 'dormir' ? 'dort à la maison' : h.act || 'est à l\'intérieur') : (h.act || (estBebe(h) ? 'est porté' + accordE(h) + ' par sa mère' : 'flâne'));
+      el.querySelector('#fAct').innerHTML = `<b>${echapper(h.prenom)}</b> ${echapper(activite)}${h.malade ? ' <span style="color:#9ad06a">(malade)</span>' : ''}${h.deuil > 0 ? ' <span class="mortt">(en deuil)</span>' : ''}`;
+      const j = (nom, val, coul) => `<span>${nom}</span><div class="jauge"><i style="width:${Math.round(clamp(val, 0, 1) * 100)}%;background:${coul}"></i></div>`;
+      el.querySelector('#fJauges').innerHTML = j('Santé', h.pv / h.pvMax, '#e56b5a') + j('Ventre', 1 - h.faim, '#e8c46a') + j('Humeur', h.humeur / 100, '#8fd06a');
+    }
+    if (force || !el.querySelector('#fTraits').childElementCount) {
+      el.querySelector('#fTraits').innerHTML = (h.heros ? '<span class="trait" title="Choisi par les dieux">🛡️ Héros</span>' : '') + (h.traits || []).map(t => `<span class="trait" title="${TRAITS[t].d}">${nomTrait(h, t)}</span>`).join('');
+    }
+    // famille
+    const parts = [];
+    if (h.pere || h.mere) parts.push(`Parents : ${[lienHab(h.pere), lienHab(h.mere)].filter(Boolean).join(' et ') || '<i>inconnus</i>'}`);
+    else parts.push('<i>Venu' + (h.sexe === 'f' ? 'e' : '') + ' au monde par la volonté des dieux</i>');
+    if (h.conjoint) parts.push(`${h.sexe === 'f' ? 'Époux' : 'Épouse'} : ${lienHab(h.conjoint)}`);
+    else if (h.veuf) parts.push(`${h.sexe === 'f' ? 'Veuve de' : 'Veuf de'} ${lienHab(h.veuf)}`);
+    else if (!mort && h.amour && h.amour.v > 0.4 && G.habs.get(h.amour.id)) parts.push(`Amoureux${h.sexe === 'f' ? 'e' : ''} de ${lienHab(h.amour.id)} ❤️`);
+    const enf = (h.enfants || []).filter(id => G.habs.has(id) || G.morts.has(id));
+    if (enf.length) parts.push(`Enfants (${enf.length}) : ${enf.map(id => lienHab(id, (G.habs.get(id) || G.morts.get(id)).prenom)).join(', ')}`);
+    const pf = (h.enfants || []).reduce((n, id) => n + ((G.habs.get(id) || G.morts.get(id) || {}).enfants || []).length, 0);
+    if (pf) parts.push(`Petits-enfants : ${pf}`);
+    const fam = el.querySelector('#fFamille');
+    const htmlF = parts.map(p => `<div>${p}</div>`).join('');
+    if (fam.innerHTML !== htmlF) fam.innerHTML = htmlF;
+    const bio = (h.bio || []).slice().reverse();
+    const htmlB = bio.map(b => `<li><span>An ${b.an}</span>${echapper(b.texte)}</li>`).join('');
+    const ul = el.querySelector('#fBio');
+    if (ul.innerHTML !== htmlB) ul.innerHTML = htmlB;
+  }
+
+  function ficheVillage(v) {
+    if (!v) { fermerFiche(); return; }
+    const r = G.roys.get(v.roy);
+    const chef = G.habs.get(v.chef);
+    const membres = membresDe(v);
+    const metiers = {};
+    for (const h of membres) { const m = estEnfant(h) ? 'enfant' : estVieux(h) ? 'ancien' : h.metier; metiers[m] = (metiers[m] || 0) + 1; }
+    const bats = {};
+    for (const id of v.bats) { const b = G.bats.get(id); if (b && b.prog >= 1) { const n = nomBatiment(b); bats[n] = (bats[n] || 0) + 1; } }
+    const chantiers = v.bats.map(id => G.bats.get(id)).filter(b => b && b.prog < 1);
+    const res = Object.entries(RESSOURCES).map(([k, ic]) => `<div>${ic}<b>${Math.floor(v.res[k] || 0)}</b>${k}</div>`).join('');
+    $('fCorps').innerHTML = `<div class="fiche-tete"><canvas class="blason" id="blasonV" width="80" height="96"></canvas><div><h3>${echapper(v.nom)}</h3>
+      <div class="sous">${NIVEAUX_VILLAGE[v.niveau]} ${RACES[v.race].nom.toLowerCase()} · fondé en l'an ${Math.floor(v.fondation / AN) + 1}<br>${r ? lienRoy(r) + (r.capitale === v.id ? ' · capitale' : '') : ''}</div>
+      <div class="actions"><button data-lien="vil:${v.id}">📍 Aller voir</button><button data-a="fermer">✕</button></div></div></div>
+      <div class="activite">${membres.length} habitants${chef ? ' · ' + (chef.sexe === 'f' ? 'cheffe' : 'chef') + ' : ' + lienHab(chef.id) : ''}${v.fete > 0 ? ' · 🎉 fête !' : ''}${v.feux ? ' · 🔥 incendie !' : ''}</div>
+      <h4>Réserves</h4><div class="ressources">${res}</div>
+      <h4>Métiers</h4><div class="traits">${Object.entries(metiers).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="trait">${(METIERS[m] || [m])[0]} × ${n}</span>`).join('')}</div>
+      <h4>Bâtiments</h4><div class="traits">${Object.entries(bats).map(([n, c]) => `<span class="trait">${n}${c > 1 ? ' × ' + c : ''}</span>`).join('')}${chantiers.map(b => `<span class="trait">🚧 ${nomBatiment(b)} ${Math.round(b.prog * 100)} %</span>`).join('')}</div>
+      <h4>Habitants</h4><div class="famille">${membres.sort((a, b) => a.naissance - b.naissance).slice(0, 60).map(h => lienHab(h.id) + ` <span class="sous">${Math.floor(age(h))} ans</span>`).join('<br>')}</div>`;
+    if (r) dessinerBlason($('blasonV'), r);
+  }
+
+  function ficheRoyaume(r) {
+    if (!r) { fermerFiche(); return; }
+    const s = G.habs.get(r.souverain);
+    const vils = villagesDe(r);
+    const rel = [];
+    for (const o of G.roys.values()) {
+      if (o === r) continue;
+      const etat = enGuerre(r, o) ? 'guerre' : r.alliances.includes(o.id) ? 'alliance' : 'paix';
+      if (etat === 'paix' && r.relations[o.id] === undefined) continue;
+      rel.push(`<span class="rel ${etat}" data-lien="roy:${o.id}">${etat === 'guerre' ? '⚔️' : etat === 'alliance' ? '🤝' : '•'} ${echapper(o.nom)}${etat === 'paix' ? ' (' + Math.round(r.relations[o.id] || 0) + ')' : ''}</span>`);
+    }
+    $('fCorps').innerHTML = `<div class="fiche-tete"><canvas class="blason" id="blasonR" width="80" height="96"></canvas><div><h3>${echapper(r.nom)}</h3>
+      <div class="sous">${RACES[r.race].nom} · fondé en l'an ${Math.floor(r.fondation / AN) + 1}<br>${populationRoyaume(r)} habitants · ${accord(vils.length, 'village')}</div>
+      <div class="actions"><button data-lien="roy:${r.id}">📍 Capitale</button><button data-a="fermer">✕</button></div></div></div>
+      <div class="activite">${s ? titreSouverain(r, s) + ' : ' + lienHab(s.id) : 'Le trône est vide'}${r.dynastie ? ' · dynastie ' + echapper(r.dynastie) : ''}</div>
+      <h4>Villages</h4><div class="famille">${vils.map(v => lienVil(v) + ` <span class="sous">${v.membres.size} hab.${r.capitale === v.id ? ' · capitale' : ''}</span>`).join('<br>')}</div>
+      <h4>Voisins</h4><div>${rel.join('') || '<span class="vide">Aucun contact</span>'}</div>
+      <h4>Souverains</h4><div class="famille">${(r.souverains || []).slice().reverse().slice(0, 12).map(x => `${lienHab(x.id, x.nom)} <span class="sous">depuis l'an ${x.debut}</span>`).join('<br>')}</div>`;
+    dessinerBlason($('blasonR'), r);
+  }
+
+  function ficheBatiment(b) {
+    if (!b) { fermerFiche(); return; }
+    const v = G.vils.get(b.vil);
+    const hab = b.habitants.filter(id => G.habs.has(id));
+    $('fCorps').innerHTML = `<h3 style="font-family:Georgia,serif;font-weight:normal;margin:0">${echapper(nomBatiment(b))}</h3>
+      <div class="sous">${v ? lienVil(v) : '<i>abandonné</i>'}${b.prog < 1 ? ` · 🚧 en chantier (${Math.round(b.prog * 100)} %)` : ''}</div>
+      <div class="actions"><button data-a="fermer">✕</button></div>
+      <div class="jauges"><span>Solidité</span><div class="jauge"><i style="width:${Math.round(b.pv / b.pvMax * 100)}%;background:#8fd06a"></i></div></div>
+      ${b.type === 'maison' ? `<h4>Ceux qui y vivent (${hab.length}/${capacite(b)})</h4><div class="famille">${hab.map(id => lienHab(id)).join('<br>') || '<span class="vide">Personne</span>'}</div>` : ''}`;
+  }
+
+  function ficheAnimal(a) {
+    if (!a) { fermerFiche(); return; }
+    const E = ESPECES_ANI[a.esp];
+    const etat = { repos: E.gibier ? 'broute tranquillement' : 'se repose', marche: 'se promène', fuite: 's\'enfuit !', chasse: 'chasse', mange: 'mange sa proie' }[a.etat] || '';
+    $('fCorps').innerHTML = `<h3 style="font-family:Georgia,serif;font-weight:normal;margin:0">${E.nom}${a.sexe === 'f' && a.esp !== 'poule' ? ' (femelle)' : ''}</h3>
+      <div class="sous">${Math.floor(ageAns(a.naissance))} an(s)</div><div class="actions"><button data-a="fermer">✕</button></div>
+      <div class="activite">${etat}</div>`;
+  }
+
+  // --- blasons ---
+  function dessinerBlason(c, r) {
+    if (!c) return;
+    const x = c.getContext('2d');
+    const w = c.width, h = c.height;
+    x.clearRect(0, 0, w, h);
+    x.save();
+    x.beginPath(); x.moveTo(4, 4); x.lineTo(w - 4, 4); x.lineTo(w - 4, h * 0.55); x.quadraticCurveTo(w - 4, h * 0.85, w / 2, h - 3); x.quadraticCurveTo(4, h * 0.85, 4, h * 0.55); x.closePath();
+    x.fillStyle = r.couleur; x.fill();
+    x.save(); x.clip();
+    x.fillStyle = r.couleur2;
+    const p = r.blason.partition;
+    if (p === 'pal') x.fillRect(w / 2, 0, w / 2, h);
+    else if (p === 'fasce') x.fillRect(0, h / 2 - 2, w, h / 2 + 4);
+    else if (p === 'chevron') { x.beginPath(); x.moveTo(0, h * 0.8); x.lineTo(w / 2, h * 0.38); x.lineTo(w, h * 0.8); x.lineTo(w, h); x.lineTo(0, h); x.fill(); }
+    else if (p === 'croix') { x.fillRect(w / 2 - 6, 0, 12, h); x.fillRect(0, h * 0.4 - 6, w, 12); }
+    else if (p === 'bande') { x.beginPath(); x.moveTo(0, 0); x.lineTo(16, 0); x.lineTo(w, h - 16); x.lineTo(w, h); x.lineTo(w - 16, h); x.lineTo(0, 16); x.fill(); }
+    else if (p === 'ecartele') { x.fillRect(w / 2, 0, w / 2, h / 2); x.fillRect(0, h / 2, w / 2, h / 2); }
+    x.restore();
+    x.lineWidth = 3; x.strokeStyle = '#d8b860'; x.stroke();
+    // motif
+    x.fillStyle = p === 'plein' ? r.couleur2 : '#f2d26a'; x.strokeStyle = 'rgba(20,10,0,0.6)'; x.lineWidth = 1.5;
+    const cx = w / 2, cy = h * 0.42, s = w * 0.22;
+    x.beginPath();
+    switch (r.blason.motif) {
+      case 'etoile': for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? s * 0.45 : s; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); break;
+      case 'lune': x.arc(cx, cy, s, 0.3, Math.PI * 2 - 0.3); x.arc(cx + s * 0.45, cy, s * 0.8, Math.PI * 2 - 0.5, 0.5, true); break;
+      case 'soleil': x.arc(cx, cy, s * 0.55, 0, 7); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.moveTo(cx + Math.cos(a) * s * 0.7, cy + Math.sin(a) * s * 0.7); x.lineTo(cx + Math.cos(a + 0.2) * s, cy + Math.sin(a + 0.2) * s); x.lineTo(cx + Math.cos(a - 0.2) * s, cy + Math.sin(a - 0.2) * s); } break;
+      case 'arbre': x.arc(cx, cy - s * 0.2, s * 0.7, 0, 7); x.rect(cx - s * 0.15, cy, s * 0.3, s); break;
+      case 'marteau': x.rect(cx - s * 0.8, cy - s * 0.7, s * 1.6, s * 0.55); x.rect(cx - s * 0.15, cy - s * 0.2, s * 0.3, s * 1.3); break;
+      case 'epee': x.rect(cx - s * 0.12, cy - s, s * 0.24, s * 1.6); x.rect(cx - s * 0.6, cy + s * 0.4, s * 1.2, s * 0.2); x.rect(cx - s * 0.15, cy + s * 0.6, s * 0.3, s * 0.5); break;
+      case 'couronne': x.moveTo(cx - s, cy + s * 0.5); x.lineTo(cx - s, cy - s * 0.4); x.lineTo(cx - s * 0.5, cy + s * 0.05); x.lineTo(cx, cy - s * 0.7); x.lineTo(cx + s * 0.5, cy + s * 0.05); x.lineTo(cx + s, cy - s * 0.4); x.lineTo(cx + s, cy + s * 0.5); x.closePath(); break;
+      case 'tour': x.rect(cx - s * 0.6, cy - s * 0.5, s * 1.2, s * 1.4); for (let i = 0; i < 3; i++) x.rect(cx - s * 0.6 + i * s * 0.45, cy - s * 0.85, s * 0.3, s * 0.4); break;
+      case 'croc': x.moveTo(cx - s * 0.5, cy - s); x.quadraticCurveTo(cx + s * 0.8, cy - s * 0.4, cx + s * 0.2, cy + s); x.quadraticCurveTo(cx + s * 0.1, cy - s * 0.2, cx - s * 0.5, cy - s); break;
+      case 'feuille': x.ellipse(cx, cy, s * 0.5, s, 0.5, 0, 7); break;
+      case 'montagne': x.moveTo(cx - s, cy + s * 0.6); x.lineTo(cx - s * 0.2, cy - s * 0.8); x.lineTo(cx + s * 0.2, cy - s * 0.2); x.lineTo(cx + s * 0.5, cy - s * 0.5); x.lineTo(cx + s, cy + s * 0.6); x.closePath(); break;
+      case 'vague': for (let i = 0; i <= 20; i++) { const u = i / 20; x.lineTo(cx - s + u * 2 * s, cy + Math.sin(u * Math.PI * 3) * s * 0.3 - s * 0.2); } for (let i = 20; i >= 0; i--) { const u = i / 20; x.lineTo(cx - s + u * 2 * s, cy + Math.sin(u * Math.PI * 3) * s * 0.3 + s * 0.25); } break;
+      case 'flamme': x.moveTo(cx, cy - s); x.quadraticCurveTo(cx + s, cy, cx + s * 0.4, cy + s * 0.8); x.quadraticCurveTo(cx, cy + s, cx - s * 0.4, cy + s * 0.8); x.quadraticCurveTo(cx - s, cy, cx, cy - s); break;
+      case 'coeur': x.moveTo(cx, cy + s * 0.8); x.bezierCurveTo(cx - s * 1.4, cy - s * 0.2, cx - s * 0.5, cy - s * 1.1, cx, cy - s * 0.4); x.bezierCurveTo(cx + s * 0.5, cy - s * 1.1, cx + s * 1.4, cy - s * 0.2, cx, cy + s * 0.8); break;
+    }
+    x.fill(); x.stroke();
+    x.restore();
+  }
+
+  // --- fenêtres ---
+  function basculerFenetre(nom) { if (fenetre === nom) fermerFenetre(); else ouvrirFenetre(nom); }
+  function ouvrirFenetre(nom) {
+    fenetre = nom;
+    $('fenetre').classList.remove('cache');
+    document.querySelectorAll('[data-fen]').forEach(b => b.classList.toggle('actif', b.dataset.fen === nom));
+    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', courbes: 'Courbes de population', options: 'Options et sauvegardes' };
+    $('fenTitre').textContent = titres[nom];
+    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, courbes: remplirCourbes, options: remplirOptions })[nom]();
+  }
+  function fermerFenetre() { fenetre = null; $('fenetre').classList.add('cache'); document.querySelectorAll('[data-fen]').forEach(b => b.classList.remove('actif')); }
+
+  function remplirChronique() {
+    const corps = $('fenCorps');
+    const filtres = [['tout', 'Tout'], ['grands', 'Grands moments'], ['naissance', 'Naissances'], ['mariage', 'Mariages'], ['mort', 'Morts'], ['fondation', 'Villages'], ['guerre', 'Guerres et paix'], ['catastrophe', 'Catastrophes'], ['fav', '⭐ Favoris']];
+    const liste = G.chronique.filter(e => {
+      if (filtre === 'tout') return true;
+      if (filtre === 'grands') return e.imp >= 1;
+      if (filtre === 'fav') return e.qui && e.qui.some(id => G.favoris.has(id));
+      if (filtre === 'guerre') return e.type === 'guerre' || e.type === 'paix';
+      if (filtre === 'fondation') return e.type === 'fondation' || e.type === 'royaume';
+      if (filtre === 'catastrophe') return e.type === 'catastrophe' || e.type === 'divin';
+      return e.type === filtre;
+    }).slice(-400).reverse();
+    corps.innerHTML = `<div class="filtres">${filtres.map(([k, n]) => `<button data-f="${k}" class="${filtre === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <ul class="chronique">${liste.map((e, i) => `<li data-i="${G.chronique.indexOf(e)}" class="${e.imp >= 2 ? 'imp2' : e.imp >= 1 ? 'imp' : ''}"><span class="an">An ${e.an}<br>${SAISONS[e.s]}</span>${ICONES[e.type] || ''} ${echapper(e.texte)}</li>`).join('') || '<div class="vide">Rien encore : l\'histoire commence.</div>'}</ul>`;
+    corps.querySelector('.filtres').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { filtre = b.dataset.f; remplirChronique(); } });
+    corps.querySelector('.chronique').addEventListener('click', ev => {
+      const li = ev.target.closest('li'); if (!li) return;
+      const e = G.chronique[+li.dataset.i];
+      if (!e) return;
+      if (e.x !== undefined) { Rendu.cam.x = e.x; Rendu.cam.y = e.y; Rendu.cam.suivre = 0; if (Rendu.cam.zc < 30) Rendu.cam.zc = 44; }
+      const qui = (e.qui || []).find(id => G.habs.has(id) || G.morts.has(id));
+      if (qui) ouvrir({ type: 'hab', id: qui }, false);
+    });
+  }
+
+  function remplirRoyaumes() {
+    const roys = [...G.roys.values()].sort((a, b) => populationRoyaume(b) - populationRoyaume(a));
+    const corps = $('fenCorps');
+    corps.innerHTML = roys.map(r => {
+      const s = G.habs.get(r.souverain);
+      const guerres = r.guerres.map(id => G.roys.get(id)).filter(Boolean);
+      const allies = r.alliances.map(id => G.roys.get(id)).filter(Boolean);
+      return `<div class="carte-roy" data-lien="roy:${r.id}"><canvas class="blason" width="80" height="96" data-blason="${r.id}"></canvas><div>
+        <h3>${echapper(r.nom)}</h3><div class="sous">${RACES[r.race].nom} · ${populationRoyaume(r)} habitants · ${accord(villagesDe(r).length, 'village')}<br>
+        ${s ? titreSouverain(r, s) + ' ' + echapper(s.prenom + ' ' + s.nom) : 'trône vide'} · depuis l'an ${Math.floor(r.fondation / AN) + 1}</div>
+        <div>${guerres.map(o => `<span class="rel guerre">⚔️ ${echapper(o.nom)}</span>`).join('')}${allies.map(o => `<span class="rel alliance">🤝 ${echapper(o.nom)}</span>`).join('')}</div></div></div>`;
+    }).join('') || '<div class="vide">Aucun royaume pour l\'instant. Fais naître un peuple (onglet « Peuples »).</div>';
+    corps.querySelectorAll('[data-blason]').forEach(c => dessinerBlason(c, G.roys.get(+c.dataset.blason)));
+  }
+
+  function remplirFavoris() {
+    const corps = $('fenCorps');
+    const l = [...G.favoris].map(id => G.habs.get(id) || G.morts.get(id)).filter(Boolean);
+    corps.innerHTML = l.length ? l.map(h => {
+      const vivant = G.habs.has(h.id);
+      const v = vivant ? villageDe(h) : null;
+      return `<div class="ligne-info"><span>${lienHab(h.id)} ${vivant ? `<span class="sous">${Math.floor(age(h))} ans · ${nomMetier(h)}${v ? ' · ' + echapper(v.nom) : ''}</span>` : `<span class="sous">${echapper(h.cause || '')}</span>`}</span><span class="sous">${vivant ? echapper(h.act || '') : '†'}</span></div>`;
+    }).join('') : '<div class="vide">Aucun favori. Clique sur un habitant puis sur « ☆ Favori », ou utilise le pouvoir ⭐ Favori : tu seras prévenu de ses mariages, de ses enfants et de sa mort.</div>';
+  }
+
+  function remplirCourbes() {
+    const corps = $('fenCorps');
+    corps.innerHTML = `<canvas id="courbe" width="680" height="300" style="width:100%;background:rgba(0,0,0,0.2);border-radius:10px"></canvas><div class="sous" style="margin-top:6px">Population totale (blanc) et par royaume, saison après saison. Naissances : ${G.stats.naissances} · morts : ${G.stats.morts}.</div>`;
+    const c = $('courbe'), x = c.getContext('2d');
+    const h = G.stats.histo;
+    if (h.length < 2) { x.fillStyle = '#c9b99c'; x.font = '14px sans-serif'; x.fillText('Il faut laisser passer un peu de temps…', 20, 40); return; }
+    const max = Math.max(10, ...h.map(p => p.pop));
+    const t0 = h[0].t, t1 = h[h.length - 1].t;
+    const X = t => 40 + (t - t0) / Math.max(1, t1 - t0) * (c.width - 56), Y = v => c.height - 26 - v / max * (c.height - 46);
+    x.strokeStyle = 'rgba(255,255,255,0.12)'; x.fillStyle = '#c9b99c'; x.font = '11px sans-serif';
+    for (let k = 0; k <= 4; k++) { const v = max * k / 4; x.beginPath(); x.moveTo(40, Y(v)); x.lineTo(c.width - 10, Y(v)); x.stroke(); x.fillText(Math.round(v), 6, Y(v) + 4); }
+    x.fillText('An ' + (Math.floor(t0 / AN) + 1), 40, c.height - 8); x.fillText('An ' + (Math.floor(t1 / AN) + 1), c.width - 60, c.height - 8);
+    const ids = new Set(); h.forEach(p => Object.keys(p.roys || {}).forEach(k => ids.add(k)));
+    for (const id of ids) {
+      const r = G.roys.get(+id);
+      x.strokeStyle = r ? r.couleur : 'rgba(160,160,160,0.6)'; x.lineWidth = 2; x.beginPath();
+      let commence = false;
+      for (const p of h) { const v = p.roys && p.roys[id]; if (v === undefined) { commence = false; continue; } if (!commence) { x.moveTo(X(p.t), Y(v)); commence = true; } else x.lineTo(X(p.t), Y(v)); }
+      x.stroke();
+    }
+    x.strokeStyle = '#ffffff'; x.lineWidth = 2.5; x.beginPath(); h.forEach((p, i) => i ? x.lineTo(X(p.t), Y(p.pop)) : x.moveTo(X(p.t), Y(p.pop))); x.stroke();
+  }
+
+  async function remplirOptions() {
+    const corps = $('fenCorps');
+    const o = Rendu.opts;
+    corps.innerHTML = `<div class="opts">
+      <label><input type="checkbox" data-o="son" ${Son.actif ? 'checked' : ''}> Sons</label>
+      <label><input type="checkbox" data-o="musique" ${Son.musique ? 'checked' : ''}> Musique douce</label>
+      <label><input type="checkbox" data-o="noms" ${o.noms ? 'checked' : ''}> Noms des habitants quand on zoome</label>
+      <label><input type="checkbox" data-o="bulles" ${o.bulles ? 'checked' : ''}> Bulles de pensée</label>
+      <label><input type="checkbox" data-o="frontieres" ${o.frontieres ? 'checked' : ''}> Frontières des royaumes</label>
+      <h4>Sauvegardes</h4>
+      <div class="rangee"><button class="btn" data-b="sauver">💾 Sauvegarder maintenant</button><button class="btn" data-b="exporter">📤 Exporter dans un fichier</button><button class="btn" data-b="importer">📥 Ouvrir un fichier</button></div>
+      <div class="sous">Le monde est aussi sauvegardé tout seul toutes les deux minutes, dans ce navigateur.</div>
+      <div class="sauvegardes" id="listeSauv"></div>
+      <h4>Monde</h4>
+      <div class="rangee"><button class="btn danger" data-b="nouveau">🌍 Nouveau monde</button></div>
+      <div class="sous">Graine de ce monde : ${G.graine}</div></div>`;
+    corps.querySelectorAll('[data-o]').forEach(i => i.addEventListener('change', () => {
+      const k = i.dataset.o;
+      if (k === 'son') { if (Son.actif !== i.checked) Son.basculer(); }
+      else if (k === 'musique') { if (Son.musique !== i.checked) Son.basculerMusique(); }
+      else o[k] = i.checked;
+      Jeu.memoriserOptions();
+    }));
+    corps.querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', async () => {
+      const a = b.dataset.b;
+      if (a === 'sauver') { const nom = 'monde-' + G.graine + '-an' + annee(); await Sauvegarde.enregistrer(nom); await Sauvegarde.enregistrer('auto'); message('Monde sauvegardé.'); remplirOptions(); }
+      if (a === 'exporter') Sauvegarde.exporter();
+      if (a === 'importer') $('fichierImport').click();
+      if (a === 'nouveau') { fermerFenetre(); Jeu.versAccueil(); }
+    }));
+    try {
+      const l = await Sauvegarde.liste();
+      $('listeSauv').innerHTML = l.map(s => `<div><span>${s.nom === 'auto' ? '⏱️ Sauvegarde automatique' : '💾 ' + echapper(s.nom)} · An ${s.an} · ${s.pop} hab. · ${new Date(s.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span><span><button class="btn" data-ch="${echapper(s.nom)}">Ouvrir</button>${s.nom !== 'auto' ? ` <button class="btn" data-su="${echapper(s.nom)}">✕</button>` : ''}</span></div>`).join('');
+      $('listeSauv').querySelectorAll('[data-ch]').forEach(b => b.addEventListener('click', async () => { await Jeu.chargerMonde(b.dataset.ch); fermerFenetre(); }));
+      $('listeSauv').querySelectorAll('[data-su]').forEach(b => b.addEventListener('click', async () => { if (confirm('Effacer cette sauvegarde ?')) { await Sauvegarde.supprimer(b.dataset.su); remplirOptions(); } }));
+    } catch (e) { }
+  }
+
+  return { init, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
+})();

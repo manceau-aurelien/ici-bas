@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ici-Bas · un petit monde à regarder vivre</title>
+<link rel="icon" href="icone.svg">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<canvas id="ecran"></canvas>
+
+<!-- barre du haut -->
+<header id="haut" class="cache">
+  <div class="bloc titre"><span class="logo">Ici-Bas</span><span id="date">An 1 · Printemps</span><span id="heure"></span></div>
+  <div class="bloc vitesses" id="vitesses">
+    <button data-v="0" title="Pause (Espace)">⏸</button>
+    <button data-v="1" title="Vitesse normale (1)">▶</button>
+    <button data-v="3" title="×3 (2)">▶▶</button>
+    <button data-v="10" title="×10 (3)">⏩</button>
+    <button data-v="30" title="×30 : les années défilent (4)">⏭</button>
+  </div>
+  <div class="bloc compteurs" id="compteurs"></div>
+  <div class="bloc boutons">
+    <button data-fen="chronique" title="Chronique du monde">📜<span>Chronique</span></button>
+    <button data-fen="royaumes" title="Royaumes">👑<span>Royaumes</span></button>
+    <button data-fen="favoris" title="Tes favoris">⭐<span>Favoris</span></button>
+    <button data-fen="courbes" title="Courbes de population">📈<span>Courbes</span></button>
+    <button data-fen="options" title="Options et sauvegardes">⚙️</button>
+  </div>
+</header>
+
+<!-- annonces -->
+<div id="annonces"></div>
+<div id="message" class="cache"></div>
+
+<!-- fiche de ce qu'on observe -->
+<aside id="fiche" class="panneau cache"></aside>
+
+<!-- fenêtres -->
+<section id="fenetre" class="panneau cache"><div class="tete"><h2 id="fenTitre"></h2><button class="fermer" data-fermer="fenetre">✕</button></div><div id="fenCorps"></div></section>
+
+<!-- pouvoirs -->
+<footer id="bas" class="cache">
+  <div id="onglets"></div>
+  <div id="pouvoirs"></div>
+  <div id="pinceau"><label>Taille <input type="range" id="taillePinceau" min="1" max="9" value="3"></label><span id="aidePouvoir"></span></div>
+</footer>
+<div id="minicarte" class="cache"><canvas id="miniCanvas"></canvas></div>
+<div id="infobulle" class="cache"></div>
+
+<!-- accueil -->
+<div id="accueil">
+  <div class="carte-accueil">
+    <h1>Ici-Bas</h1>
+    <p class="sous-titre">Un petit monde à regarder vivre</p>
+    <p class="intro">Façonne une île, fais-y naître des peuples, puis regarde-les bâtir, s'aimer, vieillir, se quereller… Chaque habitant a un nom, une famille, un caractère et une histoire.</p>
+    <div id="choixAccueil">
+      <button id="btnContinuer" class="grand cache">Continuer mon monde</button>
+      <div class="options-monde">
+        <div class="ligne"><span>Forme</span>
+          <label><input type="radio" name="forme" value="ile" checked> Une grande île</label>
+          <label><input type="radio" name="forme" value="deux"> Deux îles</label>
+          <label><input type="radio" name="forme" value="archipel"> Archipel</label>
+        </div>
+        <div class="ligne"><span>Habitants</span>
+          <label><input type="radio" name="peuples" value="tous" checked> Les quatre peuples</label>
+          <label><input type="radio" name="peuples" value="aucun"> Monde vierge (je les pose)</label>
+        </div>
+        <div class="ligne"><span>Graine</span><input type="text" id="graine" placeholder="au hasard" size="12"></div>
+      </div>
+      <button id="btnNouveau" class="grand">Créer un nouveau monde</button>
+    </div>
+    <p class="astuce">Molette : zoom · Clic droit ou glisser : se déplacer · Espace : pause</p>
+  </div>
+</div>
+<div id="chargement" class="cache"><div>Le monde se forme…</div></div>
+<input type="file" id="fichierImport" accept=".icibas,.json" class="cache">
+
+<script src="js/outils.js?v=2"></script>
+<script src="js/noms.js?v=2"></script>
+<script src="js/etat.js?v=2"></script>
+<script src="js/monde.js?v=2"></script>
+<script src="js/chemins.js?v=2"></script>
+<script src="js/nature.js?v=2"></script>
+<script src="js/batiments.js?v=2"></script>
+<script src="js/habitants.js?v=2"></script>
+<script src="js/animaux.js?v=2"></script>
+<script src="js/villages.js?v=2"></script>
+<script src="js/royaumes.js?v=2"></script>
+<script src="js/simulation.js?v=2"></script>
+<script src="js/pouvoirs.js?v=2"></script>
+<script src="js/dessin-terrain.js?v=2"></script>
+<script src="js/dessin-sprites.js?v=2"></script>
+<script src="js/dessin-persos.js?v=2"></script>
+<script src="js/rendu.js?v=2"></script>
+<script src="js/son.js?v=2"></script>
+<script src="js/sauvegarde.js?v=2"></script>
+<script src="js/interface.js?v=2"></script>
+<script src="js/jeu.js?v=2"></script>
+</body>
+</html>
