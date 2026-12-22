@@ -351,9 +351,10 @@ const Rendu = (() => {
     Ages.dessinerSol(z);
     dessinerChamps(z, t); _m('dessinerChamps');
     dessinerSol(z, t); _m('dessinerSol');
+    const calq = Rendu.sobre ? poserCalque(z, t) : 0; // toujours 0 sur ordinateur
     const liste = collecter(z); _m('collecter');
-    dessinerOmbres(liste, z); _m('dessinerOmbres');
-    dessinerObjets(liste, z, t); _m('dessinerObjets');
+    if (!calq) dessinerOmbres(liste, z); _m('dessinerOmbres');
+    dessinerObjets(calq === 2 ? liste.filter(e => !FIXES.has(e.k)) : liste, z, t); _m('dessinerObjets');
     Vie.cerfsVolants(z, t);
     dessinerFeux(z, t); _m('dessinerFeux');
     dessinerProjectiles(z); _m('dessinerProjectiles');
@@ -487,6 +488,36 @@ const Rendu = (() => {
     }
   }
 
+  // --- téléphone seulement (Rendu.sobre, posé par mobile.js) : ce qui ne bouge pas est peint une fois sur un calque, puis recopié ---
+  // De loin (z < 18), le calque porte les ombres, les arbres, les murs et les maisons ; de plus près, les ombres seulement. Renvoie 0 (pas de calque), 1 ou 2.
+  const FIXES = new Set(['o', 'b', 'm', 'ar', 'av', 's']), calque = { c: null, z: 0, x0: 0, y0: 0, x1: 0, y1: 0, dpr: 0, loin: false, sig: 0, tSig: 0, zVu: 0, tZ: 0 };
+  function signature() { // change quand un arbre pousse, qu'une maison avance ou qu'un mur s'ouvre
+    let s = indexSaison() + 1;
+    for (const o of G.objets.values()) s = (s * 31 + o.id + (o.type === 'arbre' ? Math.floor(o.taille * 12) + (o.chute ? Math.ceil(o.chute * 4) : 0) : (o.q || 0) + (o.baies || 0) * 3)) | 0;
+    for (const b of G.bats.values()) s = (s * 31 + b.id + Math.floor(b.prog * 8) + b.niv * 50 + (b.pv < b.pvMax * 0.5 ? 7 : 0)) | 0;
+    for (let i = 0; i < M.N; i++) if (M.mur[i]) s = (s * 31 + i + M.mur[i] * 9 + (M.murPv[i] >> 4)) | 0;
+    return s;
+  }
+  function poserCalque(z, t) {
+    if (z > 50) return 0;
+    const q = calque, loin = z < 18, ms = performance.now(); let refaire = !q.c || q.loin !== loin || q.dpr !== dpr || z / q.z > 1.35 || z / q.z < 0.74 || cam.x0 < q.x0 || cam.y0 < q.y0 || cam.x1 > q.x1 || cam.y1 > q.y1;
+    if (Math.abs(z - q.zVu) > 0.001 * z) { q.zVu = z; q.tZ = ms; } else if (Math.abs(z - q.z) > 0.002 * z && ms - q.tZ > 180) refaire = true; // le zoom s'est posé : on repeint net
+    if (ms - q.tSig > (pinceau ? 220 : 1100)) { q.tSig = ms; const s = signature(); if (s !== q.sig) { q.sig = s; refaire = true; } }
+    if (refaire) {
+      const m = 0.22, W_ = Math.ceil(L * (1 + 2 * m)), H_ = Math.ceil(H * (1 + 2 * m)), garde = { ctx, x0: cam.x0, y0: cam.y0, x1: cam.x1, y1: cam.y1 };
+      const c = q.c || document.createElement('canvas'), w = Math.round(W_ * dpr), h = Math.round(H_ * dpr); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      try {
+        ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W_, H_); ctx.imageSmoothingEnabled = true; Vie.contexte(ctx); Ages.brancher(ctx);
+        cam.x0 -= L * m / z; cam.y0 -= H * m / z; cam.x1 = cam.x0 + W_ / z; cam.y1 = cam.y0 + H_ / z;
+        Object.assign(q, { c, z, loin, dpr, x0: cam.x0, y0: cam.y0, x1: cam.x1, y1: cam.y1 });
+        const l = collecter(z); dessinerOmbres(l, z); if (loin) dessinerObjets(l.filter(e => FIXES.has(e.k)), z, t);
+      } finally { ctx = garde.ctx; cam.x0 = garde.x0; cam.y0 = garde.y0; cam.x1 = garde.x1; cam.y1 = garde.y1; Vie.contexte(ctx); Ages.brancher(ctx); }
+    }
+    const net = v => Math.round(v * dpr) / dpr;
+    ctx.drawImage(q.c, net((q.x0 - cam.x0) * z), net((q.y0 - cam.y0) * z), (q.x1 - q.x0) * z, (q.y1 - q.y0) * z);
+    return loin ? 2 : 1;
+  }
+
   const estrade = h => h.tache && h.tache.type === 'areneGradin' && h.tache.la ? h.tache.e : 0; // assis dans les gradins, on est plus haut
   function couleurRoyDe(vilId) { const v = G.vils.get(vilId); const r = v && G.roys.get(v.roy); return r ? r.couleur : '#bbbbbb'; }
 
@@ -512,7 +543,7 @@ const Rendu = (() => {
           o._voile = clamp((o._voile || 0) + (voile ? 0.07 : -0.07), 0, 1);
           if (o._voile > 0) ctx.globalAlpha = 1 - 0.62 * o._voile;
           if (o.chute) rot = Math.min(Math.PI / 2, o.chute * o.chute * 2.6) * (o.chuteDir || 1);
-          else if (z > 18) rot = Math.sin(t * 1.3 + o.x * 0.7 + o.y * 0.3) * 0.025 * (0.5 + vent) + (o.secousse > 0 ? Math.sin(o.secousse * 60) * 0.06 : 0);
+          else if (z > (Rendu.sobre ? 32 : 18)) rot = Math.sin(t * 1.3 + o.x * 0.7 + o.y * 0.3) * 0.025 * (0.5 + vent) + (o.secousse > 0 ? Math.sin(o.secousse * 60) * 0.06 : 0);
           if (rot) {
             ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
             if (o.chute) ctx.globalAlpha = clamp(1.4 - o.chute, 0, 1);

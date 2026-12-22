@@ -2,10 +2,13 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ici-Bas · un petit monde à regarder vivre</title>
 <link rel="icon" href="icone.svg">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
+<!-- écran tactile (ou ?mobile dans l'adresse) : mobile.css et js/mobile.js se réveillent ; sur ordinateur, ils ne font rien -->
+<script>if (/[?&]mobile\b/.test(location.search) || matchMedia('(hover: none) and (pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600)) document.documentElement.classList.add('mobile');</script>
+<link rel="stylesheet" href="mobile.css?v=9">
 </head>
 <body>
 <canvas id="ecran"></canvas>
@@ -96,49 +99,50 @@
 <div id="chargement" class="cache"><div>Le monde se forme…</div></div>
 <input type="file" id="fichierImport" accept=".icibas,.json" class="cache">
 
-<script src="js/outils.js?v=8"></script>
-<script src="js/noms.js?v=8"></script>
-<script src="js/etat.js?v=8"></script>
-<script src="js/monde.js?v=8"></script>
-<script src="js/chemins.js?v=8"></script>
-<script src="js/nature.js?v=8"></script>
-<script src="js/batiments.js?v=8"></script>
-<script src="js/habitants.js?v=8"></script>
-<script src="js/animaux.js?v=8"></script>
-<script src="js/combat.js?v=8"></script>
-<script src="js/zombies.js?v=8"></script>
-<script src="js/peuples.js?v=8"></script>
-<script src="js/captifs.js?v=8"></script>
-<script src="js/arenes.js?v=8"></script>
-<script src="js/villages.js?v=8"></script>
-<script src="js/royaumes.js?v=8"></script>
-<script src="js/ame.js?v=8"></script>
-<script src="js/paroles.js?v=8"></script>
-<script src="js/recits.js?v=8"></script>
-<script src="js/ciel.js?v=8"></script>
-<script src="js/scenes.js?v=8"></script>
-<script src="js/langue.js?v=8"></script>
-<script src="js/esprit.js?v=8"></script>
-<script src="js/actes.js?v=8"></script>
-<script src="js/oreille.js?v=8"></script>
-<script src="js/savoirs.js?v=8"></script>
-<script src="js/defenses.js?v=8"></script>
-<script src="js/simulation.js?v=8"></script>
-<script src="js/pouvoirs.js?v=8"></script>
-<script src="js/dessin-terrain.js?v=8"></script>
-<script src="js/dessin-sprites.js?v=8"></script>
-<script src="js/dessin-ages.js?v=8"></script>
-<script src="js/dessin-persos.js?v=8"></script>
-<script src="js/dessin-vie.js?v=8"></script>
-<script src="js/dessin-arene.js?v=8"></script>
-<script src="js/rendu.js?v=8"></script>
-<script src="js/son.js?v=8"></script>
-<script src="js/sauvegarde.js?v=8"></script>
-<script src="js/fenetre-savoirs.js?v=8"></script>
-<script src="js/createur.js?v=8"></script>
-<script src="js/fenetre-dirigeants.js?v=8"></script>
-<script src="js/fenetre-duel.js?v=8"></script>
-<script src="js/interface.js?v=8"></script>
-<script src="js/jeu.js?v=8"></script>
+<script src="js/outils.js?v=9"></script>
+<script src="js/noms.js?v=9"></script>
+<script src="js/etat.js?v=9"></script>
+<script src="js/monde.js?v=9"></script>
+<script src="js/chemins.js?v=9"></script>
+<script src="js/nature.js?v=9"></script>
+<script src="js/batiments.js?v=9"></script>
+<script src="js/habitants.js?v=9"></script>
+<script src="js/animaux.js?v=9"></script>
+<script src="js/combat.js?v=9"></script>
+<script src="js/zombies.js?v=9"></script>
+<script src="js/peuples.js?v=9"></script>
+<script src="js/captifs.js?v=9"></script>
+<script src="js/arenes.js?v=9"></script>
+<script src="js/villages.js?v=9"></script>
+<script src="js/royaumes.js?v=9"></script>
+<script src="js/ame.js?v=9"></script>
+<script src="js/paroles.js?v=9"></script>
+<script src="js/recits.js?v=9"></script>
+<script src="js/ciel.js?v=9"></script>
+<script src="js/scenes.js?v=9"></script>
+<script src="js/langue.js?v=9"></script>
+<script src="js/esprit.js?v=9"></script>
+<script src="js/actes.js?v=9"></script>
+<script src="js/oreille.js?v=9"></script>
+<script src="js/savoirs.js?v=9"></script>
+<script src="js/defenses.js?v=9"></script>
+<script src="js/simulation.js?v=9"></script>
+<script src="js/pouvoirs.js?v=9"></script>
+<script src="js/dessin-terrain.js?v=9"></script>
+<script src="js/dessin-sprites.js?v=9"></script>
+<script src="js/dessin-ages.js?v=9"></script>
+<script src="js/dessin-persos.js?v=9"></script>
+<script src="js/dessin-vie.js?v=9"></script>
+<script src="js/dessin-arene.js?v=9"></script>
+<script src="js/rendu.js?v=9"></script>
+<script src="js/son.js?v=9"></script>
+<script src="js/sauvegarde.js?v=9"></script>
+<script src="js/fenetre-savoirs.js?v=9"></script>
+<script src="js/createur.js?v=9"></script>
+<script src="js/fenetre-dirigeants.js?v=9"></script>
+<script src="js/fenetre-duel.js?v=9"></script>
+<script src="js/interface.js?v=9"></script>
+<script src="js/mobile.js?v=9"></script>
+<script src="js/jeu.js?v=9"></script>
 </body>
 </html>
