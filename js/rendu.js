@@ -150,6 +150,8 @@ const Rendu = (() => {
         case 'debris': p.vx = hasard(-3, 3); p.vy = hasard(-2, 2); p.vz = hasard(3, 6); p.vie = hasard(0.8, 1.4); p.c = choisir(['#5a4a3a', '#8a7a6a', '#3a3a3a', '#e86a20']); break;
         case 'goutte': p.vie = 0.4; break;
         case 'boule': p.vie = 0.46; p.vx = (o.tx - x) / 0.45; p.vy = (o.ty - y) / 0.45; p.vz = 1.575; break;
+        case 'mot': p.vz = 0.5; p.vie = 1.1; p.x += hasard(-0.12, 0.12); p.coul = o.coul || '#ffffff'; break;
+        case 'sang': p.vx = hasard(-0.7, 0.7); p.vy = hasard(-0.2, 0.2); p.vz = hasard(0.6, 1.5); p.vie = 0.5; p.c = '#a8342c'; break;
         case 'souffle': p.vx = o.vx || 0.2; p.vz = 0.12; p.vie = 1.1; p.s = 0.05; break;
       }
       p.max = p.vie;
@@ -163,7 +165,7 @@ const Rendu = (() => {
       p.t += dt; p.vie -= dt;
       if (p.vie <= 0) { particules[i] = particules[particules.length - 1]; particules.pop(); continue; }
       p.x += p.vx * dt; p.y += p.vy * dt;
-      if (['copeaux', 'eclats', 'terre', 'ble', 'etincelles', 'poisson', 'eclaboussure', 'confettis', 'debris', 'boule'].includes(p.type)) {
+      if (['copeaux', 'eclats', 'sang', 'terre', 'ble', 'etincelles', 'poisson', 'eclaboussure', 'confettis', 'debris', 'boule'].includes(p.type)) {
         p.z += p.vz * dt; p.vz -= 7 * dt;
         if (p.z < 0) { p.z = 0; p.vz *= -0.3; p.vx *= 0.5; p.vy *= 0.5; if (p.type === 'poisson' && p.t > 0.3) { ajouterParticules('ronds', p.x, p.y); p.vie = 0; } }
         if (p.type === 'confettis') { p.vz = Math.max(p.vz, -1.2); p.vx *= 0.98; }
@@ -178,7 +180,8 @@ const Rendu = (() => {
       const sx = (p.x - cam.x0) * z, sy = (p.y - p.z - cam.y0) * z;
       const f = p.vie / p.max;
       switch (p.type) {
-        case 'copeaux': case 'eclats': case 'terre': case 'ble': case 'debris':
+        case 'mot': if (z > 26) { const ta = clamp(z * 0.19, 10, 15); ctx.globalAlpha = Math.min(1, f * 2.2); ctx.font = `700 ${ta}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,10,0.75)'; ctx.strokeText(p.c, sx, sy); ctx.fillStyle = p.coul; ctx.fillText(p.c, sx, sy); ctx.globalAlpha = 1; } break;
+        case 'copeaux': case 'eclats': case 'sang': case 'terre': case 'ble': case 'debris':
           ctx.fillStyle = p.c || '#999'; const s = Math.max(1.5, z * (p.type === 'debris' ? 0.08 : 0.04)); ctx.fillRect(sx - s / 2, sy - s / 2, s, s); break;
         case 'confettis': ctx.fillStyle = p.c; ctx.save(); ctx.translate(sx, sy); ctx.rotate(p.t * 8); ctx.fillRect(-z * 0.03, -z * 0.015, z * 0.06, z * 0.03); ctx.restore(); break;
         case 'poussiere': ctx.fillStyle = `rgba(220,210,190,${0.45 * f})`; ctx.beginPath(); ctx.arc(sx, sy, z * p.s * (1.6 - f * 0.6), 0, 7); ctx.fill(); break;
@@ -562,6 +565,10 @@ const Rendu = (() => {
         if (s === 3 && z > 38 && Math.random() < 0.007 && h.anim !== 'nage') ajouterParticules('souffle', e.x + h.dir * 0.17, e.y - 0.5 * RACES[h.race].taille * (estEnfant(h) ? 0.72 : 1), { vx: h.dir * 0.22 });
         if (h.touche > 0) { ctx.fillStyle = 'rgba(255,40,30,0.35)'; ctx.beginPath(); ctx.arc(sx, sy - 0.3 * z, 0.25 * z, 0, 7); ctx.fill(); }
         if (h.malade > 0 && z > 16) { ctx.fillStyle = 'rgba(120,200,80,0.6)'; ctx.beginPath(); ctx.arc(sx + 0.18 * z, sy - 0.75 * z + Math.sin(t * 3) * 2, 0.05 * z, 0, 7); ctx.fill(); }
+      } else if (e.k === 'a' && o.esp === 'zombie') {
+        const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0) * z;
+        Persos.zombie(ctx, o, sx, sy, k, t);
+        if (o.touche > 0) { ctx.fillStyle = 'rgba(255,240,200,0.35)'; ctx.beginPath(); ctx.arc(sx, sy - 0.3 * z, 0.25 * z, 0, 7); ctx.fill(); }
       } else if (e.k === 'a') Persos.animal(ctx, o, (e.x - cam.x0) * z, (e.y - cam.y0) * z, k, t);
       else if (e.k === 'n') Persos.bateau(ctx, o, (e.x - cam.x0) * z, (e.y - cam.y0) * z, k, t, G.roys.get(o.roy)?.couleur || '#cccccc');
     }
@@ -870,6 +877,11 @@ const Rendu = (() => {
         ctx.strokeStyle = selection === u.id ? '#ffe27a' : 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.ellipse(sx, sy, Math.max(8, 0.32 * z), Math.max(3, 0.12 * z), 0, 0, 7); ctx.stroke();
       }
+      // la santé de ceux qui se battent, pour voir qui prend le dessus
+      if (z > 24 && (u.race ? u.touche > 0 || (u.tache && u.tache.type === 'combattre') : u.esp === 'zombie' && u.pv < u.pvMax && u.phase !== 'corps')) {
+        const w = Math.max(16, 0.42 * z), f = clamp(u.pv / u.pvMax, 0, 1), y = sy + Math.max(3, 0.08 * z);
+        ctx.fillStyle = 'rgba(20,16,12,0.7)'; ctx.fillRect(sx - w / 2 - 1, y - 1, w + 2, 5); ctx.fillStyle = u.race ? (f > 0.5 ? '#8fd06a' : f > 0.25 ? '#e8c46a' : '#e56b5a') : '#a9b88a'; ctx.fillRect(sx - w / 2, y, w * f, 3);
+      }
       if (!u.race) continue;
       const fav = G.favoris.has(u.id);
       const parle = Vie.parle(u.id);
@@ -884,7 +896,9 @@ const Rendu = (() => {
         if (force || !etiquettes.some(q => Math.abs(q[0] - sx) < (q[2] + w) / 2 + 2 && Math.abs(q[1] - y) < taille * 1.5)) {
         etiquettes.push([sx, y, w]);
         ctx.fillStyle = 'rgba(20,16,12,0.6)'; SPR.rectArrondi(ctx, sx - w / 2, y - taille, w, taille * 1.35, 4); ctx.fill();
-        ctx.fillStyle = fav ? '#ffe27a' : '#ffffff'; ctx.fillText(txt, sx, y); }
+        ctx.fillStyle = fav ? '#ffe27a' : '#ffffff'; ctx.fillText(txt, sx, y);
+        const rg = u.cbt && !estEnfant(u) ? Combat.rang(u) : 0; // les galons d'un combattant aguerri
+        for (let q = 0; q < rg - 1; q++) { const gx = sx + (q - (rg - 2) / 2) * taille * 0.62, gy = y - taille * 1.22; ctx.fillStyle = '#f2c93a'; ctx.strokeStyle = 'rgba(30,20,10,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gx, gy - taille * 0.3); ctx.lineTo(gx + taille * 0.24, gy); ctx.lineTo(gx, gy + taille * 0.3); ctx.lineTo(gx - taille * 0.24, gy); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
       }
       if (opts.bulles && u.bulle && z > 18 && !parle) {
         const b = u.bulle;

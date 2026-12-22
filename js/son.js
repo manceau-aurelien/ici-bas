@@ -63,6 +63,8 @@
     epee: (v) => { bruit(0.15, 3500, 6, 'bandpass', 0.22 * v); note(2200 + Math.random() * 400, 0.12, 'triangle', 0.05 * v); },
     arc: (v) => { note(420, 0.15, 'triangle', 0.1 * v, 0, bus, 180); },
     grogne: (v) => { bruit(0.5, 160, 3, 'bandpass', 0.3 * v, 0.06); },
+    zombie: (v) => { const f = 74 + Math.random() * 36; note(f, 1.1, 'sawtooth', 0.05 * v, 0, bus, f * 0.7); note(f * 1.5, 0.9, 'triangle', 0.05 * v, 0.08, bus, f); bruit(0.9, 300, 2.5, 'bandpass', 0.16 * v, 0.15); },
+    morsure: (v) => { bruit(0.12, 1700, 2.5, 'bandpass', 0.3 * v); note(190, 0.16, 'triangle', 0.14 * v, 0.02, bus, 90); },
     naissance: (v) => { note(880, 0.6, 'sine', 0.09 * v); note(1320, 0.7, 'sine', 0.07 * v, 0.12); },
     mariage: (v) => { [523, 659, 784, 1047].forEach((f, i) => note(f, 0.8, 'sine', 0.08 * v, i * 0.12)); },
     deuil: () => { [220, 261, 330].forEach((f, i) => note(f, 1.8, 'sine', 0.06, i * 0.05)); },
@@ -90,7 +92,7 @@
     voixciel: () => { [392, 588, 784].forEach((f, i) => note(f, 1.6, 'sine', 0.05, i * 0.07)); bruit(1.4, 1800, 0.7, 'bandpass', 0.05, 0.5); },
     clic: () => { note(1200, 0.04, 'sine', 0.05); }
   };
-  const ATTENTE = { hache: 0.12, pioche: 0.1, marteau: 0.09, enclume: 0.2, epee: 0.08, arc: 0.1, grogne: 0.6, naissance: 0.5, fini: 0.4, chute: 0.3 };
+  const ATTENTE = { hache: 0.12, pioche: 0.1, marteau: 0.09, enclume: 0.2, epee: 0.08, arc: 0.1, grogne: 0.6, zombie: 0.8, naissance: 0.5, fini: 0.4, chute: 0.3 };
 
   function jouer(nom, x, y, vol = 1) {
     if (!ac || !actif || !SONS[nom]) return;

@@ -8,7 +8,8 @@ function creerMonde(o) {
   alea = creerAlea(graine ^ 0x9e3779b9);
   genererMonde(W, H, graine, o.forme || 'ile');
   peuplerNature(graine);
-  peuplerAnimaux();
+  if (o.animaux !== false) peuplerAnimaux();
+  G.regles = { voyageurs: o.voyageurs !== false }; // dans un monde vide, personne n'arrive sans toi
   Chemins.preparer();
   if (o.peuples) {
     const races = o.peuples === true ? ['humain', 'sylvain', 'nain', 'orque'] : o.peuples;
@@ -57,7 +58,8 @@ function pasSimulation() {
     const h = G.stats.histo;
     const parRoy = {};
     for (const r of G.roys.values()) parRoy[r.id] = populationRoyaume(r);
-    h.push({ t: G.temps, pop: G.habs.size, ani: G.anis.size, roys: parRoy });
+    const z = Zombies.nombre();
+    h.push({ t: G.temps, pop: G.habs.size, ani: G.anis.size - z, z, roys: parRoy });
     if (h.length > 800) h.splice(0, h.length - 800);
   }
 }

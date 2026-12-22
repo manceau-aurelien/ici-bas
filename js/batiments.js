@@ -81,8 +81,8 @@ function detruireBatiment(b, cause) {
   const v = G.vils.get(b.vil);
   if (v) {
     v.bats = v.bats.filter(id => id !== b.id);
-    if (b.type === 'centre' && cause) noter(`Le cœur de ${v.nom} a été ${cause.replace('détruit', 'détruit')}.`, { type: 'catastrophe', x: b.x + 1, y: b.y + 1, imp: 1 });
-    else if (cause && b.prog >= 1 && b.type !== 'maison' && b.type !== 'ponton') noter(`${premiereMaj(nomBatiment(b))} de ${v.nom} : ${cause}.`, { type: 'catastrophe', x: b.x + 1, y: b.y + 1 });
+    if (b.type === 'centre' && cause) noter(`Le cœur ${de_(v.nom)} a été ${cause.replace('détruit', 'détruit')}.`, { type: 'catastrophe', x: b.x + 1, y: b.y + 1, imp: 1 });
+    else if (cause && b.prog >= 1 && b.type !== 'maison' && b.type !== 'ponton') noter(`${premiereMaj(nomBatiment(b))} ${de_(v.nom)} : ${cause}.`, { type: 'catastrophe', x: b.x + 1, y: b.y + 1 });
   }
   for (const hid of b.habitants) { const h = G.habs.get(hid); if (h && h.maison === b.id) { h.maison = 0; if (h.dedans === b.id) sortir(h); } }
   for (const h of G.habs.values()) if (h.dedans === b.id) sortir(h);

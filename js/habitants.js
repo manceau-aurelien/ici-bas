@@ -127,6 +127,7 @@ function creerHabitant(race, sexe, age, x, y, o = {}) {
   h.pv = h.pvMax;
   G.habs.set(h.id, h);
   Ame.donner(h, parents);
+  Combat.donner(h, parents);
   return h;
 }
 
@@ -292,6 +293,7 @@ function majHabitant(h, dt) {
   h.faim = Math.min(1, h.faim + dt / (JOUR * 1.9) * (aTrait(h, 'gourmand') ? 1.25 : 1) * (a < 4 ? 0.5 : 1));
   if (h.faim >= 1) { h.pv -= dt * 0.35; if (chance(dt * 0.3)) bulle(h, '🍖'); }
   else if (h.pv < h.pvMax) h.pv = Math.min(h.pvMax, h.pv + dt * (Savoirs.sait(villageDe(h), 'medecine') ? 0.28 : 0.15));
+  if (h.infecte && Zombies.incuber(h, dt)) return; // mordu : le mal couve
   if (h.malade > 0) {
     h.malade -= dt * (Savoirs.sait(villageDe(h), 'medecine') ? 2 : 1); h.pv -= dt * 0.12 * (aTrait(h, 'robuste') ? 0.5 : aTrait(h, 'fragile') ? 1.6 : 1);
     if (h.malade <= 0) { h.malade = 0; ajouterBio(h, 'A guéri de la maladie.'); }
@@ -347,7 +349,7 @@ function majHabitant(h, dt) {
   if (!h.tache) choisirTache(h);
   if (h.tache) executerTache(h, dt);
 }
-const INTERRUPTIBLES = new Set(['couper', 'champ', 'chasser', 'miner', 'construire', 'forger', 'prier', 'patrouiller', 'entrainer', 'flaner',
+const INTERRUPTIBLES = new Set(['couper', 'champ', 'chasser', 'miner', 'construire', 'forger', 'prier', 'patrouiller', 'entrainer', 'sexercer', 'flaner',
   'jouer', 'bavarder', 'discussion', 'contempler', 'explorer', 'repos', 'chercherNourriture', 'pecher', 'ecouter', 'suivreParent', 'chat',
   'attrouper', 'musique', 'danserAutour', 'neige', 'bonhomme', 'flaques', 'cerfvolant', 'planter', 'apprivoiser', 'offrir', 'prierCiel', 'etoiles', 'emerveille']);
 
@@ -394,6 +396,8 @@ function choisirTache(h) {
   // dormir
   const coucher = enfant ? h.coucher - 0.04 : h.coucher;
   if (v && hj > h.coucher && !h.garde) { const tn = Scenes.tacheDeNuit(h, v, hj); if (tn) { h.tache = tn; return; } }
+  // les morts sont aux portes : les soldats se lèvent
+  if (h.metier === 'soldat' && v && v.menace && !enfant && h.pv > h.pvMax * 0.5 && h.faim < 0.85) { h.tache = { type: 'defendre', t: 0 }; return; }
   if ((hj > coucher || hj < h.reveil) && !(h.garde && v)) { h.tache = { type: 'dormir', t: 0, phase: 'aller' }; return; }
   if (h.garde && v && nuit) { h.tache = { type: 'garde', t: 0 }; return; }
   // feu dans le village
@@ -823,8 +827,8 @@ const TACHES = {
       if (d < portee) {
         h.ch = null; h.cibleFine = null; h.anim = 'arc'; h.dir = a.x > h.x ? 1 : -1;
         if (h.cdAttaque <= 0) {
-          h.cdAttaque = 1.3;
-          tirerFleche(h, a, 6 + RACES[h.race].force);
+          h.cdAttaque = 1.3 * Combat.cadence(h, true);
+          tirerFleche(h, a, (6 + RACES[h.race].force) * Combat.degats(h, true));
         }
       } else {
         h.anim = '';
@@ -1241,7 +1245,7 @@ const TACHES = {
       if (r === 'echec') t.cache = 0;
       return false;
     }
-    if (t.dedans) { h.act = 'se cache, tremblant' + accordE(h); if (t.t > 6) { sortir(h); return true; } return false; }
+    if (t.dedans) { h.act = 'se cache, tremblant' + accordE(h); if (t.t > 6 && !(t.t < 40 && Zombies.pres(h.x, h.y, 6))) { sortir(h); return true; } return false; }
     if (!t.but) {
       const dx = h.x - t.dx, dy = h.y - t.dy, d = Math.hypot(dx, dy) || 1;
       const i = chercherCase(h.x + dx / d * 6, h.y + dy / d * 6, 4, marchable);
@@ -1257,15 +1261,15 @@ const TACHES = {
   combattre(h, t, dt) {
     const e = G.habs.get(t.cible) || G.anis.get(t.cible);
     if (!e || e.mort || e.dedans || t.t > 25) return true;
-    if (h.pv < h.pvMax * 0.3 && e.race && !h.heros && !aTrait(h, 'courageux') && t.t > 1) { // trop blessé : on se replie
+    if (h.pv < h.pvMax * Combat.seuilRepli(h) * (aTrait(h, 'courageux') ? 0.5 : 1) && (e.race || e.esp === 'zombie') && !h.heros && t.t > 1) { // trop blessé : on se replie, plus ou moins tôt selon son sang-froid
       h.ordre = null; Ame.emouvoir(h, 'peur', 5); if (chance(0.4)) Ame.dire(h, choisir(['Je rentre. JE RENTRE.', 'On se replie !', 'Pas aujourd\'hui.']), { ton: 'crie' });
       h.tache = { type: 'fuir', t: 0, dx: e.x, dy: e.y, cache: 0 }; return false;
     }
     const d = dist(h.x, h.y, e.x, e.y);
     const loin = Equipement.aDistance(h);
-    const archer = loin || (RACES[h.race].archer && (h.metier === 'soldat' || h.metier === 'chasseur'));
+    const archer = loin || h.metier === 'chasseur' || (RACES[h.race].archer && h.metier === 'soldat');
     const portee = loin === 'fusil' ? 6.8 : loin ? 5.4 : archer ? 4 : 0.7;
-    h.act = 'se bat contre ' + (e.prenom ? e.prenom + ' ' + e.nom : (ESPECES_ANI[e.esp].art || 'un ') + ESPECES_ANI[e.esp].nom.toLowerCase());
+    h.act = 'se bat contre ' + (e.esp === 'zombie' && Zombies.nomDe(e) ? `ce qui reste ${de_(Zombies.nomDe(e))}` : e.prenom ? e.prenom + ' ' + e.nom : (ESPECES_ANI[e.esp].art || 'un ') + ESPECES_ANI[e.esp].nom.toLowerCase());
     if (d > portee) {
       h.anim = '';
       if (d < 2.2) { h.ch = null; h.cibleFine = { x: e.x - (e.x > h.x ? 0.55 : -0.55), y: e.y }; }
@@ -1276,10 +1280,10 @@ const TACHES = {
     h.ch = null; h.cibleFine = null; h.dir = e.x > h.x ? 1 : -1;
     h.anim = archer ? 'arc' : 'combat';
     if (h.cdAttaque <= 0) {
-      h.cdAttaque = loin === 'mousquet' ? 3 : loin === 'fusil' ? 2.2 : loin === 'arbalete' ? 2 : archer ? 1.4 : 0.9;
-      const deg = forceAttaque(h);
-      if (archer) tirerFleche(h, e, deg);
-      else { blesser(e, deg, h); Effets.ajouter('choc', (h.x + e.x) / 2, (h.y + e.y) / 2 - 0.3, {}); Son.jouer('epee', h.x, h.y); }
+      h.cdAttaque = (loin === 'mousquet' ? 3 : loin === 'fusil' ? 2.2 : loin === 'arbalete' ? 2 : archer ? 1.4 : 0.9) * Combat.cadence(h, archer);
+      const deg = forceAttaque(h, archer);
+      if (archer) { Combat.engager(h); tirerFleche(h, e, deg); }
+      else { if (Combat.frapper(h, e, deg) === 'touche') Effets.ajouter('choc', (h.x + e.x) / 2, (h.y + e.y) / 2 - 0.3, {}); Son.jouer('epee', h.x, h.y); }
     }
     return false;
   },
@@ -1336,7 +1340,7 @@ const TACHES = {
     if (!t.ami) {
       let ami = null;
       for (const id of v.membres) { const u = G.habs.get(id); if (u && u !== h && u.metier === 'soldat' && !u.dedans && (!u.tache || u.tache.type === 'flaner')) { ami = u; break; } }
-      if (!ami) { h.tache = { type: 'patrouiller', t: 0, phase: 'aller' }; return false; }
+      if (!ami) { h.tache = chance(0.6) ? { type: 'sexercer', t: 0 } : { type: 'patrouiller', t: 0, phase: 'aller' }; return false; }
       t.ami = ami.id;
       const c = G.bats.get(v.caserne) || G.bats.get(v.centre);
       t.px = c ? c.porteX + 0.5 + hasard(-1.5, 1.5) : v.x + 2; t.py = c ? c.porteY + 1.2 : v.y + 2;
@@ -1354,8 +1358,20 @@ const TACHES = {
     }
     h.dir = a.x > h.x ? 1 : -1;
     h.anim = dist(h.x, h.y, a.x, a.y) < 1.1 ? 'combat' : 'idle'; h.act = 's\'entraîne au combat avec ' + a.prenom;
+    if (h.anim === 'combat') Combat.entrainement(h, a, dt);
     if (h.anim === 'combat' && (h.animT % 0.9) < dt && chance(0.5)) Son.jouer('epee', h.x, h.y, 0.4);
     return t.t > 10;
+  },
+
+  // seul, devant un poteau : on apprend moins vite, mais on apprend
+  sexercer(h, t, dt) {
+    const v = villageDe(h); if (!v) return true;
+    if (!t.place) { const c = G.bats.get(v.caserne) || G.bats.get(v.centre), i = c ? chercherCase(c.porteX + hasard(-2, 2), c.porteY + 1, 3, marchable) : -1; if (i < 0) return true; t.place = i; }
+    if (!t.arrive) { h.act = 'va s\'exercer'; const r = aller(h, caseX(t.place), caseY(t.place)); if (r) { t.arrive = true; t.t = 0; } return t.t > 25; }
+    const tir = Equipement.aDistance(h) || RACES[h.race].archer;
+    h.anim = t.t % 3.4 < 2.5 ? (tir ? 'arc' : 'combat') : 'idle'; h.act = tir ? 's\'exerce au tir' : 's\'exerce contre un poteau';
+    if (h.anim !== 'idle') Combat.entrainement(h, null, dt);
+    return t.t > 11;
   },
 
   patrouiller(h, t, dt) {
@@ -1408,6 +1424,7 @@ const TACHES = {
       const membres = g.membres.map(id => G.habs.get(id)).filter(Boolean);
       const tous = membres.every(u => dist(u.x, u.y, h.x, h.y) < 4 || estBebe(u));
       t.attente = (t.attente || 0) + dt;
+      if (g.patience > G.temps) { h.anim = 'assis'; h.act = g.membres.length > 1 ? 'attend que tout le monde soit là' : 'attend, seul' + accordE(h) + ' au monde'; return false; }
       if (tous || t.attente > 6) { fonderDepuisGroupe(g, h); return true; }
       h.anim = 'idle';
     }
@@ -1587,6 +1604,7 @@ function verifierDanger(h) {
   const roy = royDe(h);
   let menace = null, md = Infinity;
   const rayon = h.metier === 'soldat' ? 7 : 5;
+  if (t && t.type === 'exil') return;
   Spatial.autour(h.x, h.y, rayon, u => {
     if (u === h || u.mort || u.dedans) return;
     let hostile = false;
@@ -1594,7 +1612,8 @@ function verifierDanger(h) {
       const ru = royDe(u);
       hostile = roy && ru && ru !== roy && enGuerre(roy, ru) && !estEnfant(u);
       if (!hostile && u.enrage && u.enrage > G.temps) hostile = true;
-    } else if (u.esp) {
+    } else if (u.esp === 'zombie') hostile = Zombies.debout(u);
+    else if (u.esp) {
       const e = ESPECES_ANI[u.esp];
       hostile = e.predateur && (u.cible === h.id || (u.etat === 'chasse' && G.habs.has(u.cible) && dist2(u.x, u.y, h.x, h.y) < 9));
       if (hostile && u.esp === 'ours' && h.metier !== 'soldat' && !h.heros) { h._ours = true; }
@@ -1606,9 +1625,7 @@ function verifierDanger(h) {
   }
   if (!menace) return;
   Esprit.alerter(h, menace); // ceux qui ont promis de veiller sur lui accourent
-  const contreOurs = menace.esp === 'ours';
-  const combat = estAdulte(h) && !estVieux(h) && !(contreOurs && h.metier !== 'soldat' && !h.heros) && (h.metier === 'soldat' || h.metier === 'chasseur' || h.heros || h.race === 'orque' || (h.enrage && h.enrage > G.temps)
-    || (aTrait(h, 'courageux') || aTrait(h, 'bagarreur')) && !aTrait(h, 'peureux')) && !(menace.race && Esprit.jurePaix(h) && !(h.enrage && h.enrage > G.temps));
+  const combat = Combat.ose(h, menace);
   if (combat) {
     if (t && t.type === 'combattre' && t.cible === menace.id) return;
     finTache(h);
@@ -1626,10 +1643,10 @@ function verifierDanger(h) {
   }
 }
 
-function forceAttaque(h) {
-  let f = RACES[h.race].force * hasard(0.7, 1.3) * Equipement.force(h);
-  if (h.metier === 'soldat') f *= 1.5;
-  if (h.heros) f *= 1.8;
+function forceAttaque(h, tir) {
+  let f = RACES[h.race].force * hasard(0.7, 1.3) * Equipement.force(h) * Combat.degats(h, tir);
+  if (h.metier === 'soldat') f *= 1.25;
+  if (h.heros) f *= 1.3;
   if (aTrait(h, 'bagarreur')) f *= 1.2;
   if (aTrait(h, 'pacifique')) f *= 0.7;
   if (estEnfant(h)) f *= 0.3;
@@ -1648,9 +1665,10 @@ function blesser(cible, deg, auteur) {
     deg *= 1 - Equipement.protection(cible, auteur);
     cible.pv -= deg;
     cible.touche = 0.25;
+    if (auteur && cible.pv > 0) Combat.blessure(cible, deg);
     if (cible.pv <= 0) {
-      const cause = auteur ? (auteur.race ? 'au combat, de la main ' + de_(nomComplet(auteur)) : 'dévoré' + accordE(cible) + ' par ' + (ESPECES_ANI[auteur.esp].art || 'un ') + ESPECES_ANI[auteur.esp].nom.toLowerCase()) : 'de ses blessures';
-      if (auteur && auteur.race) { auteur.tues++; if (auteur.tues === 5) devenirVeteran(auteur); }
+      const cause = auteur ? (auteur.race ? 'au combat, de la main ' + de_(nomComplet(auteur)) : 'dévoré' + accordE(cible) + ' par ' + (auteur.esp === 'zombie' ? (Zombies.nomDe(auteur) ? `${Zombies.nomDe(auteur)}, revenu${accordE(auteur.qui)} d'entre les morts` : 'un mort-vivant') : (ESPECES_ANI[auteur.esp].art || 'un ') + ESPECES_ANI[auteur.esp].nom.toLowerCase())) : 'de ses blessures';
+      if (auteur && auteur.race) { Combat.victoire(auteur, cible); auteur.tues++; if (auteur.tues === 5) devenirVeteran(auteur); }
       mourir(cible, cause, auteur);
     } else if (auteur && cible.tache && cible.tache.type !== 'combattre' && cible.tache.type !== 'fuir') verifierDanger(cible);
   } else blesserAnimal(cible, deg, auteur);
@@ -1689,7 +1707,8 @@ function majProjectiles(dt) {
     p.x = lerp(p.x0, p.tx, f); p.y = lerp(p.y0, p.ty, f) - (p.balle ? 0 : Math.sin(f * Math.PI) * 0.6);
     if (f >= 1) {
       G.projectiles.splice(k, 1);
-      if (c && !c.mort && chance(0.85)) blesser(c, p.deg, G.habs.get(p.auteur));
+      const tireur = G.habs.get(p.auteur);
+      if (c && !c.mort && c.phase !== 'corps') { if (tireur) Combat.frapper(tireur, c, p.deg, { tir: true, balle: p.balle }); else if (chance(0.85)) blesser(c, p.deg, null); }
     }
   }
 }
@@ -1706,7 +1725,7 @@ function mourir(h, cause, tueur) {
   G.morts.set(h.id, {
     id: h.id, prenom: h.prenom, nom: h.nom, race: h.race, sexe: h.sexe, naissance: h.naissance, deces: G.temps, cause,
     pere: h.pere, mere: h.mere, conjoint: h.conjoint, enfants: h.enfants.slice(), titre: h.titre, app: h.app, vilNom: v ? v.nom : '',
-    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0, eq: h.eq || null, tueur: tueur && tueur.race ? tueur.id : 0
+    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0, eq: h.eq || null, cbt: h.cbt || null, tues: h.tues || 0, tueur: tueur && tueur.race ? tueur.id : 0
   });
   if (G.morts.size > 1400) eclaircirMorts();
   ajouterBio(G.morts.get(h.id), `Mort${accordE(h)} ${cause}, à ${ans(a)}.`);
@@ -1721,13 +1740,13 @@ function mourir(h, cause, tueur) {
   if (tueur && tueur.race) { const ra = royDe(h), rb = royDe(tueur); if (ra && rb && ra !== rb && ra.pertes) { ra.pertes[rb.id] = (ra.pertes[rb.id] || 0) + 4; rb.pertes[ra.id] = (rb.pertes[ra.id] || 0) + 1; } } // chaque mort rapproche de la paix
   quitterMaison(h);
   if (h.groupe && G.groupes) { const g = G.groupes.get(h.groupe); if (g) { g.membres = g.membres.filter(id => id !== h.id); if (g.chef === h.id) g.chef = g.membres.find(id => { const u = G.habs.get(id); return u && estAdulte(u); }) || 0; if (!g.chef) G.groupes.delete(g.id); } }
-  // tombe
-  const fav = G.favoris.has(h.id);
+  // tombe… sauf pour ceux qui vont se relever
+  const fav = G.favoris.has(h.id), revient = Zombies.releve(h, cause, tueur);
   if (v) {
-    const p = placeTombe(v);
+    const p = !revient && placeTombe(v);
     if (p) { creerTombe(p.x, p.y, h, v); if (a >= 1) Scenes.prevoir('deuils', { id: h.id, v: v.id }); }
     quitterVillage(h);
-  } else if (M.alt[caseDe(h.x, h.y)] >= 0) creerTombe(h.x, h.y, h, null);
+  } else if (!revient && M.alt[caseDe(h.x, h.y)] >= 0) creerTombe(h.x, h.y, h, null);
   const roy = v ? G.roys.get(v.roy) : null;
   const souverain = roy && roy.souverain === h.id;
   const imp = souverain || fav || h.heros ? 1 : 0;
@@ -1743,7 +1762,7 @@ function mourir(h, cause, tueur) {
 // Ce que la mort de quelqu'un fait à ceux qui restent
 function peine(h, cause, tueur, a) {
   const mort = G.morts.get(h.id);
-  if (tueur && tueur.esp && villageDe(h)) Recits.courir('loup', mort, null, null, 3);
+  if (tueur && tueur.esp && villageDe(h)) Recits.courir(tueur.esp === 'zombie' ? 'zombie' : 'loup', mort, null, null, 3);
   const famille = new Set([h.conjoint, h.pere, h.mere, ...h.enfants]);
   const v = villageDe(h);
   const proches = [...famille].map(id => G.habs.get(id)).filter(u => u && !estBebe(u));

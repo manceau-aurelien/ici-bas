@@ -7,7 +7,7 @@
 const lecture = txt => clamp(1.3 + txt.length * 0.036, 1.7, 4) * (Effets.tempo || 1);
 
 // Une nouvelle action : on salue, on s'étreint… la pose est dessinée par-dessus ce que la personne fait
-const LIBRES = new Set(['flaner', 'repos', 'couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'patrouiller', 'entrainer', 'contempler', 'bavarder', 'jouer', 'explorer', 'construire', 'prier', 'suivreParent', 'ecouter', 'chat', 'attrouper', 'musique', 'neige', 'cerfvolant', 'flaques']);
+const LIBRES = new Set(['flaner', 'repos', 'couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'patrouiller', 'entrainer', 'sexercer', 'contempler', 'bavarder', 'jouer', 'explorer', 'construire', 'prier', 'suivreParent', 'ecouter', 'chat', 'attrouper', 'musique', 'neige', 'cerfvolant', 'flaques']);
 
 const Scenes = (() => {
   const actives = [];
@@ -15,7 +15,7 @@ const Scenes = (() => {
 
   const libre = u => !!u && !u.mort && !u.dedans && !u.dansBateau && !u.tenu && !estBebe(u) && !u.groupe && !u.ordre && !u.garde && !u.porte && u.faim < 0.75 && (!u.tache || LIBRES.has(u.tache.type));
   // au travail, on ne se laisse pas déranger trop souvent (sinon les greniers se vident)
-  const AU_TRAVAIL = new Set(['couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'construire', 'patrouiller', 'entrainer', 'prier']);
+  const AU_TRAVAIL = new Set(['couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'construire', 'patrouiller', 'entrainer', 'sexercer', 'prier']);
   // pour ses propres noces, on lâche tout, même le panier
   const convocable = u => !!u && !u.mort && !u.dedans && !u.dansBateau && !u.tenu && !u.groupe && !u.ordre && !(u.tache && ['combattre', 'fuir', 'nager', 'eteindre', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau', 'invention', 'ecouteCiel', 'assemblee'].includes(u.tache.type));
   const oisif = u => !u.tache || !AU_TRAVAIL.has(u.tache.type);
@@ -538,7 +538,7 @@ Object.assign(TACHES, {
       if (t.t > 4.8) {
         // ça se termine
         const perdant = forceAttaque(h) < forceAttaque(a) ? h : a, gagnant = perdant === h ? a : h;
-        for (const x of [h, a]) { x.pv = Math.max(Math.min(x.pv, x.pvMax * 0.3), x.pv - (x === perdant ? 5 : 2)); x.oeil = G.temps + JOUR * (x === perdant ? 2 : 0.7); }
+        for (const x of [h, a]) { Combat.apprendre(x, 'melee', x === gagnant ? 1.6 : 1, 28); Combat.apprendre(x, 'garde', 1, 28); x.pv = Math.max(Math.min(x.pv, x.pvMax * 0.3), x.pv - (x === perdant ? 5 : 2)); x.oeil = G.temps + JOUR * (x === perdant ? 2 : 0.7); }
         Recits.courir('bagarre', perdant, gagnant);
         ajouterBio(perdant, `A pris une raclée ${de_(nomComplet(gagnant))}. Œil au beurre noir.`);
         Ame.souvenir(perdant, 'dispute', `${gagnant.prenom} m'a mis un œil au beurre noir.`, -6, { qui: gagnant.id });
@@ -673,7 +673,7 @@ Object.assign(TACHES, {
   apprivoiser(h, t, dt) {
     if (!t.cible) {
       let best = null, bd = 420;
-      for (const a of G.anis.values()) { if (a.maitre || a.mort || ESPECES_ANI[a.esp].domestique || a.esp === 'ours' || (a.esp === 'loup' && !aTrait(h, 'courageux'))) continue; const d = dist2(a.x, a.y, h.x, h.y) + alea() * 40; if (d < bd && M.ile[caseDe(a.x, a.y)] === M.ile[caseDe(h.x, h.y)]) { bd = d; best = a; } }
+      for (const a of G.anis.values()) { if (a.maitre || a.mort || ESPECES_ANI[a.esp].domestique || a.esp === 'zombie' || a.esp === 'ours' || (a.esp === 'loup' && !aTrait(h, 'courageux'))) continue; const d = dist2(a.x, a.y, h.x, h.y) + alea() * 40; if (d < bd && M.ile[caseDe(a.x, a.y)] === M.ile[caseDe(h.x, h.y)]) { bd = d; best = a; } }
       if (!best) return true;
       t.cible = best.id;
     }

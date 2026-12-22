@@ -139,7 +139,8 @@ const Savoirs = (() => {
   function urgence(v, s) {
     const r = G.roys.get(v.roy), c = r && r.guerres.length && G.vils.get(r.cibleGuerre);
     if (['belier', 'catapulte', 'canon'].includes(s.id)) return c && c.enceinte ? 6 : v.voie === 'lame' ? 1.6 : 0.6;
-    if (['palissade', 'remparts', 'tours', 'baliste', 'bastion'].includes(s.id)) return v.attaques > 0.4 ? 2 : 1;
+    if (['palissade', 'remparts', 'tours', 'baliste', 'bastion'].includes(s.id)) return v.menaceLoin ? 3.5 : v.attaques > 0.4 ? 2 : 1;
+    if (s.id === 'medecine' && v.menaceLoin) return 3;
     if (['araire', 'four', 'moulin'].includes(s.id)) return v.res.nourriture < v.membres.size ? 3 : 1;
     return 1;
   }
@@ -205,7 +206,7 @@ const Savoirs = (() => {
     const siens = [...G.vils.values()].filter(w => w.roy === vainqueurRoy.id && w !== vaincu && w.savoirs);
     let vole = null;
     for (const w of siens) for (const s of possibles(w)) if (sait(vaincu, s.id) && (!vole || s.age > vole.age)) vole = s;
-    if (vole) { for (const w of siens) if (possibles(w).includes(vole)) { w.savoirs[vole.id] = { an: annee(), pris: vaincu.nom }; friser(w, vole.ic, `${nom(vole, w.race)}, un secret pris à ${vaincu.nom}.`); } noter(`Les vainqueurs emportent le secret ${deNom(vole, vaincu.race)} de ${vaincu.nom}.`, { type: 'savoir', x: vaincu.x, y: vaincu.y }); }
+    if (vole) { for (const w of siens) if (possibles(w).includes(vole)) { w.savoirs[vole.id] = { an: annee(), pris: vaincu.nom }; friser(w, vole.ic, `${nom(vole, w.race)}, un secret pris à ${vaincu.nom}.`); } noter(`Les vainqueurs emportent le secret ${deNom(vole, vaincu.race)} ${de_(vaincu.nom)}.`, { type: 'savoir', x: vaincu.x, y: vaincu.y }); }
     for (const w of siens) for (const id in w.savoirs) if (!vaincu.savoirs[id] && SAV[id].age <= age(vaincu) + 1 && SAV[id].pre.every(p => vaincu.savoirs[p])) vaincu.savoirs[id] = { an: annee(), de: w.nom };
   }
   // une idée soufflée par toi ; renvoie ce qui s'est passé
@@ -312,6 +313,6 @@ const Equipement = (() => {
   const force = h => { const a = h.eq && h.eq.arme; return a ? 1 + [0, 0.1, 0.28, 0.48, 0.75, 1][a.r] + (a.nom ? 0.08 : 0) : 1; };
   const protection = (h, auteur) => { const p = [0, 0.1, 0.22, 0.36][rangDe(h, 'armure')] || 0; return auteur && auteur.race && ['mousquet', 'fusil'].includes(aDistance(auteur)) ? p * 0.35 : p; };
   // la force d'un village ou d'un royaume, pour décider si l'on ose attaquer
-  function puissance(v) { let n = 0; for (const id of v.membres) { const h = G.habs.get(id); if (h && h.metier === 'soldat') n += force(h) * (1 + (rangDe(h, 'armure') || 0) * 0.25); } return n; }
+  function puissance(v) { let n = 0; for (const id of v.membres) { const h = G.habs.get(id); if (h && h.metier === 'soldat') n += force(h) * (1 + (rangDe(h, 'armure') || 0) * 0.25) * Combat.puissance(h); } return n; }
   return { rangDe, nomObjet, commande, fabriquer, donner, majVillage, heriter, aDistance, force, protection, puissance, baptiser, forme };
 })();

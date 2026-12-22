@@ -48,6 +48,11 @@ const Persos = (() => {
       case 'joue': { const c = Math.sin(T * 6 + h.id); p.y = -Math.abs(c) * 3; p.bA = -2.4; p.bB = -2.2; break; }
       case 'prie': p.genou = true; p.bA = -1.2; p.bB = -1.1; p.teteBas = 0.25; break;
       case 'pleure': p.bA = -2.3; p.bB = 0.2; p.teteBas = 0.35; p.y = Math.sin(T * 8) * 0.4; break;
+      case 'mort': { // un mort debout : bras tendus, tête de travers, une jambe qui traîne
+        const s = Math.sin(ph * 0.8 + h.id); p.bA = -1.45 + Math.sin(T * 1.7 + h.id) * 0.13; p.bB = -1.22 + Math.cos(T * 1.3 + h.id) * 0.13; p.rot = 0.09 + Math.sin(T * 1.1 + h.id) * 0.05; p.teteBas = 0.16 + Math.sin(T * 0.8 + h.id * 2) * 0.16;
+        if (h.marche) { p.jA = s * 0.42; p.jB = -0.15 - Math.max(0, s) * 0.2; p.y = -Math.abs(Math.cos(ph * 0.8)) * 0.9; } else { p.jA = 0.08; p.jB = -0.12; } break; }
+      case 'mortfrappe': { const c = cycle(0.8); p.bA = c < 0.4 ? lerp(-1.4, -2.7, c / 0.4) : lerp(-2.7, -1.0, (c - 0.4) / 0.6); p.bB = c < 0.55 ? lerp(-1.2, -2.5, c / 0.55) : lerp(-2.5, -0.9, (c - 0.55) / 0.45); p.rot = c < 0.4 ? 0 : 0.2; p.teteBas = -0.1; p.bouche = 1; break; }
+      case 'mortleve': p.genou = true; p.bA = -0.4 + Math.sin(T * 9) * 0.15; p.bB = 0.7; p.rot = 0.3; p.teteBas = 0.45; break;
       case 'combat': { const c = cycle(0.9); p.bA = c < 0.5 ? lerp(-0.6, -2.7, c / 0.5) : lerp(-2.7, -0.5, (c - 0.5) / 0.5); p.bB = -0.6; p.rot = c < 0.5 ? -0.06 : 0.1; break; }
       case 'arc': p.bA = -1.55; p.bB = -1.5; p.outil = 'arc'; p.oA = 0; break;
       case 'nage': p.nage = true; p.bA = -2 + Math.sin(T * 6) * 0.8; p.bB = -2 - Math.sin(T * 6) * 0.8; break;
@@ -99,6 +104,7 @@ const Persos = (() => {
 
   // Ce que dit le visage : l'émotion du moment, sinon l'humeur
   function expression(h, p) {
+    if (h.zombie) return 'mort';
     if (h.anim === 'pleure') return 'tristesse';
     if (p.rit) return 'rire';
     if (h.emo) return h.emo.type;
@@ -315,6 +321,10 @@ const Persos = (() => {
     if (robe) { ctx.moveTo(-larg + 1, epaule); ctx.lineTo(larg - 1, epaule); ctx.lineTo(larg + 2, hanche + 5); ctx.lineTo(-larg - 2, hanche + 5); ctx.closePath(); }
     else SPR.rectArrondi(ctx, -larg, epaule - 1, larg * 2, hanche - epaule + 3, 3.5);
     ctx.fillStyle = habit; ctx.fill(); ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.6; ctx.stroke();
+    if (h.zombie) { // habits en lambeaux
+      ctx.fillStyle = peau; ctx.beginPath(); ctx.moveTo(-larg + 2, hanche + 1); ctx.lineTo(-larg + 4.5, hanche - 5); ctx.lineTo(-larg + 6.5, hanche + 1); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(larg - 6, epaule + 2); ctx.lineTo(larg - 2, epaule + 5); ctx.lineTo(larg - 5, epaule + 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(70,45,30,0.5)'; ctx.beginPath(); ctx.ellipse(1, epaule + 6, 2.6, 3.4, 0.4, 0, 7); ctx.fill();
+    }
     // ombre du côté
     ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(-larg + 0.5, epaule, 3, hanche - epaule + (robe ? 4 : 1));
     // ceinture aux couleurs du royaume
@@ -355,7 +365,14 @@ const Persos = (() => {
     const cligne = ((t * 0.9 + h.id * 0.37) % 4.3) < 0.13 || (p.couche && !p.dos) || p.ferme;
     if (h.oeil && h.oeil > G.temps) { ctx.fillStyle = 'rgba(90,50,120,0.6)'; ctx.beginPath(); ctx.ellipse(2.6, ty - 0.4, 2.9, 2.6, 0, 0, 7); ctx.fill(); }
     ctx.fillStyle = h.app.yeux;
-    if (exp === 'rire' || (exp === 'joie' && h.emo && !cligne && (t + h.id) % 3 < 1.6)) { // yeux qui rient
+    if (exp === 'mort') { // deux yeux pâles, sans regard
+      if (p.couche) { ctx.strokeStyle = '#2a2a20'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(1.6, ty - 0.5); ctx.lineTo(3.6, ty - 0.5); ctx.moveTo(5.4, ty - 0.5); ctx.lineTo(7.2, ty - 0.5); ctx.stroke(); }
+      else {
+        ctx.fillStyle = 'rgba(38,42,30,0.55)'; ctx.beginPath(); ctx.ellipse(2.5, ty - 0.6, 2.5, 2.6, 0, 0, 7); ctx.ellipse(6.4, ty - 0.6, 2.1, 2.5, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#f4f3c4'; ctx.beginPath(); ctx.ellipse(2.5, ty - 0.7, 1.5, 1.7, 0, 0, 7); ctx.ellipse(6.4, ty - 0.7, 1.25, 1.5, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#6a7a3a'; ctx.beginPath(); ctx.arc(2.7, ty - 0.6, 0.45, 0, 7); ctx.arc(6.4, ty - 0.9, 0.42, 0, 7); ctx.fill();
+      }
+    } else if (exp === 'rire' || (exp === 'joie' && h.emo && !cligne && (t + h.id) % 3 < 1.6)) { // yeux qui rient
       ctx.strokeStyle = '#2a1f1a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(2.6, ty, 1.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.beginPath(); ctx.arc(6.3, ty, 1.4, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
     } else if (pres && !cligne) {
       const gx = reg ? reg[0] * 0.7 : 0.25, gy = reg ? reg[1] * 0.8 : p.teteBas < -0.2 ? -0.5 : 0;
@@ -377,7 +394,8 @@ const Persos = (() => {
     // bouche
     ctx.strokeStyle = '#6a3a2a'; ctx.lineWidth = 0.9;
     const heureux = exp === 'joie' || exp === 'calme' || exp === 'amour' || exp === 'fierte';
-    if (exp === 'rire' || (exp === 'joie' && h.emo && !p.bouche)) { ctx.fillStyle = '#6a2018'; ctx.beginPath(); ctx.moveTo(3.2, ty + 2.6); ctx.quadraticCurveTo(5.6, ty + 7.4, 8, ty + 2.4); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff8ee'; ctx.fillRect(3.9, ty + 2.6, 3.4, 0.9); }
+    if (exp === 'mort') { if (!p.couche) { ctx.fillStyle = '#2e2620'; ctx.beginPath(); ctx.ellipse(5.4, ty + 4.1, p.bouche ? 2.1 : 1.7, p.bouche ? 2.2 : 1.1, 0.12, 0, 7); ctx.fill(); ctx.fillStyle = '#e8e2c8'; ctx.fillRect(4.3, ty + (p.bouche ? 2.2 : 3.2), 0.9, 1); ctx.fillRect(6, ty + (p.bouche ? 2.3 : 3.2), 0.8, 0.8); } ctx.strokeStyle = 'rgba(60,70,45,0.7)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(-3.2, ty + 0.6); ctx.lineTo(-0.4, ty + 3); ctx.moveTo(-2.7, ty + 2.6); ctx.lineTo(-0.9, ty + 1); ctx.stroke(); }
+    else if (exp === 'rire' || (exp === 'joie' && h.emo && !p.bouche)) { ctx.fillStyle = '#6a2018'; ctx.beginPath(); ctx.moveTo(3.2, ty + 2.6); ctx.quadraticCurveTo(5.6, ty + 7.4, 8, ty + 2.4); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff8ee'; ctx.fillRect(3.9, ty + 2.6, 3.4, 0.9); }
     else if (h.parole && h.parole.ton === 'crie' && p.bouche) { ctx.fillStyle = '#5a1a12'; ctx.beginPath(); ctx.ellipse(5.6, ty + 4.2, 2.1, 2.4, 0, 0, 7); ctx.fill(); }
     else if (p.bouche) { ctx.fillStyle = '#5a2a1a'; ctx.beginPath(); ctx.ellipse(5.6, ty + 4, 1.4, 1.1, 0, 0, 7); ctx.fill(); }
     else if (exp === 'surprise' || exp === 'emerveille') { ctx.fillStyle = '#5a2a1a'; ctx.beginPath(); ctx.ellipse(5.6, ty + 4.2, 1, 1.4, 0, 0, 7); ctx.fill(); }
@@ -386,6 +404,7 @@ const Persos = (() => {
     else if (exp === 'tristesse' || exp === 'honte' || exp === 'mal') { ctx.beginPath(); ctx.arc(5.6, ty + 5.5, 1.6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
     else if (heureux) { ctx.beginPath(); ctx.arc(5.4, ty + 2.6, 1.8, 0.25, Math.PI - 0.6); ctx.stroke(); }
     else { ctx.beginPath(); ctx.moveTo(4.4, ty + 4); ctx.lineTo(6.6, ty + 4); ctx.stroke(); }
+    if (h.cbt && h.cbt.cic && pres) { ctx.strokeStyle = 'rgba(150,60,50,0.75)'; ctx.lineWidth = 0.95; ctx.beginPath(); if (h.cbt.cic === 1) { ctx.moveTo(1, ty - 4.6); ctx.lineTo(3.4, ty + 2.6); } else if (h.cbt.cic === 2) { ctx.moveTo(-1.2, ty + 1.4); ctx.lineTo(3, ty + 3.6); } else { ctx.moveTo(7.6, ty - 3.6); ctx.lineTo(5.2, ty + 1.8); } ctx.stroke(); }
     if (h.race === 'orque') { ctx.fillStyle = '#f4ecd8'; ctx.beginPath(); ctx.moveTo(4, ty + 4); ctx.lineTo(4.6, ty + 1.6); ctx.lineTo(5.3, ty + 4); ctx.moveTo(6.6, ty + 4); ctx.lineTo(7.2, ty + 1.8); ctx.lineTo(7.8, ty + 4); ctx.fill(); }
     if ((h.anim === 'pleure' || (h.emo && h.emo.type === 'tristesse')) && (t * 3 + h.id) % 1 < 0.5) { ctx.fillStyle = '#7ac8ff'; ctx.beginPath(); ctx.ellipse(3.2, ty + 2.5 + ((t * 3) % 1) * 3, 0.8, 1.2, 0, 0, 7); ctx.fill(); }
     // barbe
@@ -422,6 +441,7 @@ const Persos = (() => {
     if (outil === 'torche') bA = -1.2;
     if (h.porte && h.porte.res === 'bois') bA = -2.6;
     const main = bras(ctx, 1, epaule + 1.5, bA, haut * 0.72, habit, peau, epa);
+    if (h.infecte && !p.nage) { const f = 0.45; ctx.fillStyle = '#efe6d2'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 0.7; ctx.save(); ctx.translate(1 + (main[0] - 1) * f, epaule + 1.5 + (main[1] - epaule - 1.5) * f); ctx.rotate(-Math.atan2(main[0] - 1, main[1] - epaule - 1.5)); ctx.fillRect(-2.6, -2, 5.2, 4); ctx.strokeRect(-2.6, -2, 5.2, 4); ctx.fillStyle = '#b03a30'; ctx.beginPath(); ctx.arc(0.3, 0, 1.2, 0, 7); ctx.fill(); ctx.restore(); }
     if (outil && !p.couche) {
       ctx.save(); ctx.translate(main[0], main[1]);
       let rot;
@@ -694,6 +714,25 @@ const Persos = (() => {
     ctx.restore();
   }
 
+  function mortVivant(a) { // l'habitant qu'il était, vu par le dessin
+    const q = a.qui, h = a._h || (a._h = Object.assign({ zombie: true, id: a.id, humeur: 50, deuil: 0, malade: 0, enfants: [], porte: null, tache: null, ame: null, traits: [] }, q, { id: a.id }));
+    h.naissance = G.temps - Math.min(G.temps - q.naissance, RACES[q.race].vieux * 0.95 * AN); // il ne vieillit plus
+    h.dir = a.dir; h.marche = a.marche; h.pasAnim = a.pasAnim; h.animT = a.animT || 0;
+    h.anim = a.phase === 'corps' ? 'dort' : a.phase === 'leve' ? (a.t < 0.6 ? 'dort' : 'mortleve') : a.anim === 'frappe' ? 'mortfrappe' : 'mort';
+    return h;
+  }
+  function zombie(ctx, a, sx, sy, k, t) {
+    const h = mortVivant(a);
+    if (a.phase === 'sort') { // il sort de terre, peu à peu
+      const f = clamp(a.t / a.attente, 0, 1), H_ = 46 * k * RACES[h.race].taille;
+      ctx.fillStyle = '#6b4c33'; ctx.beginPath(); ctx.ellipse(sx, sy + 1.5 * k, 13 * k, 5 * k, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#3c2a1c'; ctx.beginPath(); ctx.ellipse(sx, sy + 1 * k, 9 * k, 3.2 * k, 0, 0, 7); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.rect(sx - H_, sy - H_ * 2, H_ * 2, H_ * 2 + 1.5 * k); ctx.clip(); habitant(ctx, h, sx, sy + H_ * (1 - f), k, t, { couleur: '#6d6a5c' }); ctx.restore();
+      ctx.fillStyle = '#7d5a3c'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(sx + (i - 2) * 5 * k, sy + (2.6 + (i % 2)) * k, 3 * k, 1.8 * k, 0, 0, 7); ctx.fill(); }
+      return;
+    }
+    habitant(ctx, h, sx, sy, k, t, { couleur: '#6d6a5c' });
+  }
+
   // Petit portrait pour la fiche (grand dessin du personnage)
   function portrait(canvas, h, coul) {
     const ctx = canvas.getContext('2d');
@@ -701,7 +740,7 @@ const Persos = (() => {
     const g = ctx.createRadialGradient(canvas.width / 2, canvas.height * 0.55, 10, canvas.width / 2, canvas.height * 0.55, canvas.width * 0.7);
     g.addColorStop(0, '#f3ead6'); g.addColorStop(1, '#cbbd9c');
     ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const copie = Object.assign({}, h, { anim: ['dort', 'nage', 'couche', 'adore', 'assis', 'cueille', 'prie', 'faucille'].includes(h.anim) || h.dedans ? '' : h.anim, marche: false, dir: 1, tache: null });
+    const copie = Object.assign({}, h, { anim: h.zombie ? 'mort' : ['dort', 'nage', 'couche', 'adore', 'assis', 'cueille', 'prie', 'faucille'].includes(h.anim) || h.dedans ? '' : h.anim, marche: false, dir: 1, tache: null });
     if (copie.geste && copie.geste.vers < 0) copie.geste = Object.assign({}, copie.geste, { vers: 1 });
     const v = villageDe(h), r = v ? G.roys.get(v.roy) : null;
     const R = RACES[h.race];
@@ -711,5 +750,5 @@ const Persos = (() => {
     habitant(ctx, copie, canvas.width / 2 - 3 * k * ech, canvas.height + 13 * k * ech, k, G.temps, { couleur: coul, couronne: r && r.souverain === h.id });
   }
 
-  return { habitant, animal, bateau, portrait, outilDeMetier, dormeur, fleur };
+  return { zombie, mortVivant, habitant, animal, bateau, portrait, outilDeMetier, dormeur, fleur };
 })();

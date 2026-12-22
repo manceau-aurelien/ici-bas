@@ -487,6 +487,27 @@ const Paroles = (() => {
       if (u === a) return conv('invention', '💡', `${h.prenom} interroge ${a.prenom} sur son invention`, varie('inv2', [[`Comment ça t'est venu, ${n} ?`, '[hausse]Je cherchais ma chaussure.', '[/emerveille]Cherche plus souvent.'], ['[/emerveille]Et maintenant, tu vas inventer quoi ?', '[rire]Une sieste.'], [`Avant toi, on faisait comment ?`, 'Mal. Mais on ne le savait pas.']]));
       return conv('invention', '💡', `parlent ${Savoirs.deNom(s, v.race)}`, varie('inv3', [[`Tu as vu ${n} ?`, 'Vu, oui. Compris, non.'], [`${maj(p)} a encore trouvé quelque chose.`, '[/peur]C\'est dangereux ?', `C'est ${n}.`, estVieux(a) ? '[bras]De mon temps, on s\'en passait.' : '[/joie]Il faut que je voie ça.'], ['Tout change si vite.', '[oui]Hier encore, on tapait sur des cailloux.', '[rire]Tu tapes encore sur des cailloux.'], [`${maj(n)}, tu crois que ça durera ?`, '[hausse]On a dit pareil du feu.'], aTrait(a, 'grincheux') ? [`Avec ${n}, on va gagner du temps.`, '[bras]Pour faire quoi ?', '…'] : null]));
     },
+    morts(h, a) {
+      const v = villageDe(h); if (!v || !v.menaceLoin) return null; const rh = Combat.rang(h), ra = Combat.rang(a), m = mortDe(h), pris = m && /mort-vivant|d'entre les morts|morsure/.test(m.cause || '') ? m : null;
+      return conv('morts', '🧟', `${h.prenom} et ${a.prenom} parlent des morts`, varie('mrt', [
+        ['[/peur]Tu les as entendus, cette nuit ?', 'J\'ai mis la table contre la porte.', '[/peur]Moi, j\'ai mis la table, le lit et ma belle-mère.'],
+        ['Il paraît qu\'il faut viser la tête.', 'La tête de qui ?', '[/surprise]…La leur.'],
+        si(pris, [`[/tristesse]Si je croise ${pris ? pris.prenom : ''}, là-bas… je fais quoi ?`, '[tete]Tu lui dis au revoir. Et tu ne trembles pas.']),
+        si(rh >= 2 && ra < 2, ['Ne recule jamais tout droit. Tourne autour d\'eux.', '[/peur]Et s\'ils sont deux ?', '[/fierte]Alors tu tournes plus vite.']),
+        si(rh < 1 && ra >= 2, ['[/peur]Comment tu fais, pour ne pas t\'enfuir ?', 'Je m\'enfuis après. Quand c\'est fini.']),
+        si(rh < 1 && ra < 1, ['[/peur]On sait se battre, nous ?', '[hausse]On sait courir.', '[/joie]C\'est la moitié du métier.']),
+        si(v.enceinte && v.enceinte.finie, ['Le mur tient bon.', '[/peur]Le mur, oui. C\'est la porte qui m\'inquiète.']),
+        si(!v.enceinte, ['Il nous faudrait un mur.', 'Un haut.', '[/peur]Un haut tout de suite.'])
+      ]));
+    },
+    lecon(h, a) { // un ancien des batailles montre à un novice : ça s'apprend un peu en écoutant
+      if (Combat.rang(h) < 3 || Combat.rang(a) > 1 || estEnfant(a)) return null;
+      return conv('lecon', '🛡️', `${h.prenom} apprend à ${a.prenom} à se battre`, varie('lec', [
+        ['Montre-moi comment tu tiens ça.', '[/fierte]Comme ça.', '[/surprise]Par l\'autre bout.'],
+        ['Frappe-moi.', '[/peur]Pour de vrai ?', '[poing]Pour de vrai.', '+…Bon. On va commencer par les pieds.'],
+        ['Combien de fois tu as eu peur ?', `[tete]À chaque fois. ${h.cbt.n > 1 ? h.cbt.n + ' fois.' : ''}`, 'Et ça passe ?', '[/joie]Non. Mais on apprend à la mettre dans sa poche.']
+      ]), () => { for (const k of ['melee', 'garde', 'sangfroid']) Combat.apprendre(a, k, 1.6, 30); Ame.attacher(a, h, 6); });
+    },
     armes(h, a) {
       const o = h.eq && h.eq.arme; if (!o || h.metier !== 'soldat') return null; const n = Equipement.nomObjet(h, 'arme', o, true), v = villageDe(h);
       return conv('armes', '⚔️', `${h.prenom} parle de son arme`, varie('arm', [
@@ -641,7 +662,7 @@ const Paroles = (() => {
         p('banalites', 3); p('metier', 2.4); p('manie', 1.6); p('blague', aTrait(h, 'joyeux') ? 5 : 1.6); p('proverbe', h.ame.manie === 'proverbes' ? 14 : aTrait(h, 'sage') ? 3 : 0.6);
         p('reve', s > 10 ? 3.6 : 0.8); p('souvenir', s > 5 ? 3 : 0.8); p('nouvelle', aTrait(h, 'bavard') ? 9 : 5); p('ragot', aTrait(h, 'bavard') ? 6 : 3.2);
         const vv = villageDe(h);
-        if (vv && vv.dernierSavoir && G.temps - vv.dernierSavoir.t < AN * 2.5) p('invention', 5); if (h.metier === 'soldat') p('armes', 3.5); if (vv && vv.enceinte) p('murs', vv.enceinte.finie ? 1.2 : 3);
+        if (vv && vv.dernierSavoir && G.temps - vv.dernierSavoir.t < AN * 2.5) p('invention', 5); if (h.metier === 'soldat') p('armes', 3.5); if (vv && vv.menaceLoin) p('morts', vv.menace ? 14 : 6); if (Combat.rang(h) >= 3 && Combat.rang(a) < 2) p('lecon', vv && vv.menaceLoin ? 9 : 3); if (vv && vv.enceinte) p('murs', vv.enceinte.finie ? 1.2 : 3);
         if (h.ame.esprit && h.ame.esprit.souci && s > 4) p('conseil', aTrait(a, 'sage') || estVieux(a) ? 24 : 15);
         p('ciel', 0.9 + h.ame.foi * 0.02 + (h.ame.voix ? 3 : 0) + G.vie.ciel.recent * 3); p('guerre', 5); p('faim', 7); p('bebe', 4); p('chef', 6);
         if (estVieux(h)) p('vieux', 7);

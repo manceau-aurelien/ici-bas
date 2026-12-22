@@ -63,23 +63,23 @@ const Jeu = (() => {
 
   async function nouveauMondeDepuisAccueil() {
     const forme = document.querySelector('input[name=forme]:checked').value;
-    const peuples = document.querySelector('input[name=peuples]:checked').value === 'tous';
+    const peuples = document.querySelector('input[name=peuples]:checked').value === 'tous', animaux = document.querySelector('input[name=animaux]:checked').value === 'sauvages';
     const g = document.getElementById('graine').value.trim();
     let graine = g ? (isNaN(+g) ? [...g].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) : +g) : Math.floor(Math.random() * 1e9);
     afficherChargement(true);
     await new Promise(r => setTimeout(r, 30));
     oublierScenes();
-    creerMonde({ graine, forme, peuples });
+    creerMonde({ graine, forme, peuples, animaux, voyageurs: peuples });
     Rendu.nouveauMonde();
     Terrain.toutDessiner();
     const cam = Rendu.cam;
     const h = [...G.habs.values()].find(u => u.race === 'humain') || [...G.habs.values()][0];
     if (h) { cam.x = h.x; cam.y = h.y; cam.zc = cam.z = 46; }
-    else { cam.x = M.W / 2; cam.y = M.H / 2; cam.zc = cam.z = 1; }
+    else { const s = meilleurDepart('humain', []); cam.x = s ? s.x : M.W / 2; cam.y = s ? s.y : M.H / 2; cam.zc = cam.z = 34; } // un bel endroit pour commencer
     afficherChargement(false);
     entrerEnJeu();
     noter(peuples ? 'Le monde est né. Quatre tribus s\'éveillent, chacune sur sa terre.' : 'Le monde est né, vide et silencieux. À toi d\'y faire naître la vie.', { type: 'divin', imp: 1 });
-    if (!peuples) { Interface.choisirPouvoir('humain'); Interface.message('Choisis un peuple puis clique sur la terre pour y faire naître une tribu.', 7000); }
+    if (!peuples) { Interface.choisirPouvoir('personnage'); Interface.message('Ton île est vide. Compose quelqu\'un à droite, puis clique sur la terre pour le poser.\nPour aller plus vite : choisis un peuple en bas (une personne, un couple, une famille ou une tribu).', 11000); }
     else Interface.message('Approche-toi (molette) : tu les entendras parler, et les maisons s\'ouvriront le soir.\nClique sur quelqu\'un pour lire sa vie et lui parler · 🎬 Flâner : la caméra te montre ce qui se passe', 12000);
     await Sauvegarde.enregistrer('auto').catch(() => { });
   }
@@ -249,8 +249,9 @@ const Jeu = (() => {
     Rendu.survoleBat = c && c.type === 'bat' ? c.o.id : c && c.type === 'hab' && c.o.dedans ? c.o.dedans : 0;
     if (c && c.type === 'hab') {
       const h = c.o;
-      Interface.infobulle(`<b>${Interface.echapper(h.prenom + ' ' + h.nom)}</b>${G.favoris.has(h.id) ? ' ⭐' : ''}<br>${Math.floor(age(h))} ans · ${nomMetier(h)}<br><i>${Interface.echapper(h.act || '')}</i>`, souris.x, souris.y);
-    } else if (c && c.type === 'ani') Interface.infobulle(c.o.nom ? `<b>${Interface.echapper(c.o.nom)}</b><br>${ESPECES_ANI[c.o.esp].nom.toLowerCase()} ${de_(Interface.echapper(c.o.maitreNom || '?'))}` : `<b>${ESPECES_ANI[c.o.esp].nom}</b>`, souris.x, souris.y);
+      Interface.infobulle(`<b>${Interface.echapper(h.prenom + ' ' + h.nom)}</b>${G.favoris.has(h.id) ? ' ⭐' : ''}<br>${Math.floor(age(h))} ans · ${nomMetier(h)}${estAdulte(h) ? ' · ' + Combat.nomRang(h).toLowerCase() : ''}${h.infecte ? '<br>🩸 mordu' + accordE(h) : ''}<br><i>${Interface.echapper(h.act || '')}</i>`, souris.x, souris.y);
+    } else if (c && c.type === 'ani' && c.o.esp === 'zombie') { const n = Zombies.nomDe(c.o); Interface.infobulle(`<b>🧟 ${n ? Interface.echapper(n) : 'Un mort-vivant'}</b>${n ? '<br><i>ou ce qu\'il en reste</i>' : ''}`, souris.x, souris.y); }
+    else if (c && c.type === 'ani') Interface.infobulle(c.o.nom ? `<b>${Interface.echapper(c.o.nom)}</b><br>${ESPECES_ANI[c.o.esp].nom.toLowerCase()} ${de_(Interface.echapper(c.o.maitreNom || '?'))}` : `<b>${ESPECES_ANI[c.o.esp].nom}</b>`, souris.x, souris.y);
     else if (c && c.type === 'bat') { const v = G.vils.get(c.o.vil); Interface.infobulle(`<b>${nomBatiment(c.o)}</b>${v ? '<br>' + Interface.echapper(v.nom) : ''}${c.o.prog < 1 ? '<br>🚧 en chantier' : ''}`, souris.x, souris.y); }
     else if (c && c.type === 'vil') Interface.infobulle(`<b>${Interface.echapper(c.o.nom)}</b><br>${c.o.membres.size} habitants`, souris.x, souris.y);
     else {
@@ -275,7 +276,7 @@ const Jeu = (() => {
   function actionContinue(dt) {
     if (!enJeu || !souris.bas || souris.bouton !== 0) return;
     const p = Pouvoirs.def(Pouvoirs.actif);
-    if (!p || p.cat === 'divin' || p.race || ['meteore', 'seisme', 'peste', 'heros', 'inspirer', 'concorde', 'abondance', 'benir'].includes(p.id)) return;
+    if (!p || p.cat === 'divin' || p.race || ['meteore', 'seisme', 'peste', 'heros', 'inspirer', 'concorde', 'abondance', 'benir', 'zombies'].includes(p.id)) return;
     const [wx, wy] = Rendu.versMonde(souris.x, souris.y);
     Pouvoirs.appliquer(wx, wy, dt, false, null);
     majSurvol();
@@ -295,6 +296,7 @@ const Jeu = (() => {
       else if (k === 'v') Interface.flaner(!Vie.flane.actif);
       else if (k === 'p') Interface.basculerFenetre('prieres');
       else if (k === 'e') Interface.basculerFenetre('evolution');
+      else if (k === 'k') Interface.basculerFenetre('combattants');
       else if ((k === 'enter' || k === 't') && Interface.fiche && Interface.fiche.type === 'hab') { e.preventDefault(); Interface.parlerFiche(); }
       else if (k === 'escape') { Interface.choisirPouvoir('inspecter'); Interface.fermerFiche(); Interface.fermerFenetre(); Rendu.cam.suivre = 0; }
       else if (k === '+' || k === '=') Rendu.cam.zc *= 1.25;

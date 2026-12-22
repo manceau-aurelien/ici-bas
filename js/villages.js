@@ -58,7 +58,7 @@ function fonderVillage(race, x, y, fondateurs, roy) {
     v.roy = r.id;
   }
   const R = G.roys.get(v.roy);
-  for (const h of fondateurs) ajouterBio(h, `A fondé le village de ${v.nom}.`);
+  for (const h of fondateurs) ajouterBio(h, `A fondé le village ${de_(v.nom)}.`);
   noter(roy ? `Des colons ${roy.race === race ? '' : RACES[race].nom.toLowerCase() + ' '}${duR(R)} ont fondé ${v.nom}.` : `${chef ? nomComplet(chef) + ' et les siens' : 'Une tribu ' + RACES[race].nom.toLowerCase()} ont fondé ${v.nom}.`, { type: 'fondation', x: v.x, y: v.y, qui: fondateurs.map(h => h.id), imp: 1 });
   Son.jouer('fondation', v.x, v.y);
   Effets.ajouter('confettis', v.x, v.y - 0.5, { n: 20 });
@@ -122,6 +122,11 @@ function creerTribu(race, x, y, taille) {
   const n = taille || hasardEntier(3, 5);
   const membres = [];
   const ad = () => hasard(R.adulte + 1, R.adulte + Math.min(25, R.vieux * 0.4));
+  if (n === 1) {
+    const h = creerHabitant(race, chance(0.5) ? 'h' : 'f', ad(), x, y);
+    ajouterBio(h, 'Apparu' + accordE(h) + ' dans le monde par la volonté des dieux.');
+    return installer([h], x, y);
+  }
   const pere = creerHabitant(race, 'h', ad(), x + hasard(-0.4, 0.4), y + hasard(-0.3, 0.3));
   const mere = creerHabitant(race, 'f', ad(), x + hasard(-0.4, 0.4), y + hasard(-0.3, 0.3), { nom: race === 'sylvain' ? undefined : pere.nom });
   pere.conjoint = mere.id; mere.conjoint = pere.id;
@@ -136,7 +141,7 @@ function creerTribu(race, x, y, taille) {
     membres.push(p2, m2);
   }
   for (let k = membres.length; k < n; k++) {
-    if (chance(0.5)) {
+    if (n === 4 || chance(0.5)) { // une famille : le couple et ses petits
       const e = creerHabitant(race, chance(0.5) ? 'h' : 'f', hasard(2, R.adulte - 1), x + hasard(-0.5, 0.5), y + hasard(-0.4, 0.4), { nom: pere.nom, pere: pere.id, mere: mere.id, parents: [pere, mere], eviter: new Set(membres.map(u => u.prenom)) });
       pere.enfants.push(e.id); mere.enfants.push(e.id);
       ajouterBio(e, `Enfant de ${pere.prenom} et ${mere.prenom}.`);
@@ -147,19 +152,37 @@ function creerTribu(race, x, y, taille) {
       membres.push(s);
     }
   }
+  return installer(membres, x, y);
+}
+// Ceux qu'on vient de poser rejoignent les leurs tout près, sinon ils partent fonder leur village
+function grAccueil(race, x, y) { // un village du même peuple à portée, ou une tribu encore en route
+  for (const v of G.vils.values()) if (v.race === race && dist2(v.x, v.y, x, y) < Math.pow(v.rayon + 6, 2)) return { v };
+  for (const g of G.groupes.values()) { const c = G.habs.get(g.chef); if (c && c.race === race && !g.colons && !g.bateau && dist2(c.x, c.y, x, y) < 144) return { g }; }
+  return null;
+}
+function installer(membres, x, y) {
+  const race = membres[0].race, a = grAccueil(race, x, y), R = RACES[race];
   for (const h of membres) h.metier = 'nomade';
-  // un village du même peuple tout près ? on le rejoint
-  for (const v of G.vils.values()) {
-    if (v.race === race && dist2(v.x, v.y, x, y) < Math.pow(v.rayon + 4, 2)) {
-      for (const h of membres) { rejoindreVillage(h, v); h.metier = 'aucun'; }
-      noter(`Une famille ${R.nom.toLowerCase()} rejoint ${v.nom}.`, { type: 'divers', x, y, qui: membres.map(h => h.id) });
-      return membres;
-    }
+  if (a && a.v) {
+    for (const h of membres) { rejoindreVillage(h, a.v); h.metier = 'aucun'; }
+    noter(membres.length > 1 ? `Une famille ${R.nom.toLowerCase()} rejoint ${a.v.nom}.` : `${nomComplet(membres[0])} rejoint ${a.v.nom}.`, { type: 'divers', x, y, qui: membres.map(h => h.id) });
+    return membres;
   }
-  const g = { id: nouvelId(), chef: pere.id, membres: membres.map(h => h.id), but: null, colons: false, roy: 0 };
+  const g = a ? a.g : { id: nouvelId(), chef: (membres.find(estAdulte) || membres[0]).id, membres: [], but: null, colons: false, roy: 0 };
   G.groupes.set(g.id, g);
-  for (const h of membres) h.groupe = g.id;
+  for (const h of membres) { g.membres.push(h.id); h.groupe = g.id; }
+  if (g.membres.length < 5) g.patience = G.temps + 14; // seul ou à quelques-uns, on attend de voir si d'autres arrivent
   return membres;
+}
+// Un personnage choisi trait par trait (voir createur.js). o : { sexe, age, prenom, nom, traits, passe, app }
+function poserPersonnage(race, x, y, o) {
+  const h = creerHabitant(race, o.sexe, o.age, x, y, { prenom: o.prenom || '', nom: o.nom || '', traits: o.traits && o.traits.length ? o.traits.slice() : undefined });
+  if (o.app) h.app = Object.assign({}, o.app);
+  h.esperance = Math.max(h.esperance, o.age + hasard(3, 8)); // on ne pose pas quelqu'un pour le voir mourir le jour même
+  ajouterBio(h, 'Apparu' + accordE(h) + ' dans le monde par la volonté des dieux.');
+  if (estAdulte(h)) Combat.passe(h, o.passe);
+  installer([h], x, y);
+  return h;
 }
 
 function fonderDepuisGroupe(g, chef) {
@@ -324,7 +347,7 @@ function majVillage(v) {
   if (!v.chef || !G.habs.has(v.chef)) {
     const c = membres.filter(estAdulte).sort((a, b) => scoreChef(b) - scoreChef(a))[0];
     v.chef = c ? c.id : 0;
-    if (c) { ajouterBio(c, `Est devenu${accordE(c)} ${c.sexe === 'f' ? 'cheffe' : 'chef'} de ${v.nom}.`); if (v.niveau > 0) Ame.souvenir(c, 'chef', `On m'a confié ${v.nom}. J'ai dit oui avant de réfléchir.`, 7); Ame.verifierReve(c); }
+    if (c) { ajouterBio(c, `Est devenu${accordE(c)} ${c.sexe === 'f' ? 'cheffe' : 'chef'} ${de_(v.nom)}.`); if (v.niveau > 0) Ame.souvenir(c, 'chef', `On m'a confié ${v.nom}. J'ai dit oui avant de réfléchir.`, 7); Ame.verifierReve(c); }
   }
   // niveau
   let n = 0;
@@ -350,6 +373,7 @@ function majVillage(v) {
   v.tMetiers -= 1;
   if (v.tMetiers <= 0) { v.tMetiers = 4; repartirMetiers(v, adultes); }
   // ce qu'ils inventent, ce qu'ils forgent, comment ils se protègent
+  Zombies.veiller(v, membres);
   Savoirs.majVillage(v, membres, adultes);
   Equipement.majVillage(v);
   Defenses.majVillage(v, membres);
@@ -388,7 +412,7 @@ function majVillage(v) {
   v.tVoyageur = (v.tVoyageur === undefined ? AN * hasard(1, 3) : v.tVoyageur) - 1;
   if (v.tVoyageur <= 0) {
     v.tVoyageur = AN * hasard(1.5, 3.5);
-    if (pop < 26 && chance(0.55)) arriveeVoyageur(v, membres);
+    if (pop < 26 && chance(0.55) && !(G.regles && G.regles.voyageurs === false)) arriveeVoyageur(v, membres);
   }
   // historique
   if (!v.histo.length || G.temps - v.histo[v.histo.length - 1][0] > AN) { v.histo.push([G.temps, pop]); if (v.histo.length > 200) v.histo.shift(); }
@@ -439,7 +463,7 @@ function compatibles(a, b) {
   if (a.pere === b.id || a.mere === b.id || b.pere === a.id || b.mere === a.id) return false;
   return Math.abs(age(a) - age(b)) < RACES[a.race].adulte * 1.3;
 }
-const DISPONIBLE = new Set(['flaner', 'repos', 'couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'patrouiller', 'entrainer', 'contempler', 'bavarder']);
+const DISPONIBLE = new Set(['flaner', 'repos', 'couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'patrouiller', 'entrainer', 'sexercer', 'contempler', 'bavarder']);
 function disponible(h) { return !h.dedans && !h.groupe && !h.dansBateau && (!h.tache || (DISPONIBLE.has(h.tache.type) && !h.porte)); }
 function entremetteur(v, membres) {
   const celibs = membres.filter(h => !h.conjoint && estAdulte(h) && !estVieux(h) && disponible(h));
@@ -650,12 +674,13 @@ function estDevantPorte(i) {
 
 function repartirMetiers(v, adultes) {
   const roy = G.roys.get(v.roy);
-  const guerre = roy && roy.guerres.length > 0;
+  const guerre = (roy && roy.guerres.length > 0) || v.menace > 0;
   const n = adultes.length;
   if (!n) return;
   const voulu = {};
   const pop = v.membres.size;
   voulu.soldat = pop >= 7 ? Math.max(1, Math.round(n * (guerre ? (v.voie === 'foyer' ? 0.28 : 0.35) : v.voie === 'lame' ? 0.26 : v.voie === 'bouclier' ? 0.2 : 0.1) * (v.race === 'orque' ? 1.2 : 1))) : 0;
+  voulu.soldat = Math.min(n, Math.max(voulu.soldat, Zombies.renfort(v, n)));
   const chantiers = v.bats.filter(id => { const b = G.bats.get(id); return b && b.prog < 1; }).length;
   const mur = Defenses.aFaire(v);
   voulu.batisseur = chantiers ? Math.min(4, 1 + Math.floor(n / 8)) : (n >= 10 || mur ? 1 : 0);
@@ -697,6 +722,7 @@ function repartirMetiers(v, adultes) {
     if (m === 'forgeron' || m === 'batisseur') s += aTrait(h, 'habile') ? 2 : 0;
     if (m === 'mineur') s += h.race === 'nain' ? 2 : 0;
     if (m === 'soldat' && Esprit.jurePaix(h)) return -999;
+    if (m === 'soldat') s += Combat.niveau(h) / 14; // on confie les armes à ceux qui savent s'en servir
     const e = Esprit.lire(h); if (e && e.exp[m]) s += Math.min(2.5, e.exp[m] / 25); // on revient à ce qu'on sait faire
     return s + alea();
   };
@@ -728,7 +754,7 @@ function batimentTermine(b, h) {
   if (h && b.type === 'maison') Ame.accomplir(h, 'maison', { je: `J'ai posé la dernière pierre. Je suis resté${accordE(h)} devant jusqu'à la nuit.` });
   if (h) ajouterBio(h, `A bâti ${etait ? 'l\'agrandissement d\'' : ''}${b.type === 'maison' ? 'une ' : 'le bâtiment : '}${nomBatiment(b).toLowerCase()} à ${v.nom}.`);
   if (['temple', 'forge', 'caserne', 'port', 'mine'].includes(b.type)) noter(`${v.nom} a désormais : ${nomBatiment(b).toLowerCase()}.`, { type: 'divers', x: b.x + 1, y: b.y + 1 });
-  if (b.type === 'centre' && b.niv >= 4) noter(`${nomBatiment(b)} de ${v.nom} est achevé${b.race === 'nain' ? 'e' : ''} !`, { type: 'divers', x: b.x + 1, y: b.y + 1, imp: 1 });
+  if (b.type === 'centre' && b.niv >= 4) noter(`${nomBatiment(b)} ${de_(v.nom)} est achevé${b.race === 'nain' ? 'e' : ''} !`, { type: 'divers', x: b.x + 1, y: b.y + 1, imp: 1 });
   if (b.type === 'maison' && !etait && (b.race !== 'sylvain') && chance(0.45)) {
     for (let k = 0; k < hasardEntier(1, 2); k++) { const p = creerAnimal('poule', b.x + b.w / 2 + hasard(-0.5, 0.5), b.y + b.h + 0.5); p.maison = b.id; p.naissance = G.temps - AN; }
   }
@@ -748,14 +774,14 @@ function majBatiments(dt) {
   if (G.pas % 6 === 0) for (const b of G.bats.values()) {
     if (b.type !== 'tour' || b.prog < 1) continue;
     const v = G.vils.get(b.vil); const r = v && G.roys.get(v.roy);
-    if (!r || !r.guerres.length) continue;
+    if (!r || (!r.guerres.length && !v.menace)) continue;
     b.cd = (b.cd || 0) - dt * 6;
     if (b.cd > 0) continue;
     const portee = [7, 8.5, 9.5][b.niv || 0] + (Savoirs.sait(v, 'ballon') ? 1.5 : 0);
     // une machine de guerre d'abord, si l'on a de quoi la briser
     if (b.niv > 0) { let e = null, m = portee; for (const x of G.engins.values()) { const o = G.roys.get(x.roy), d = dist(x.x, x.y, b.x + 0.5, b.y + 1); if (o && enGuerre(r, o) && d < m) { m = d; e = x; } } if (e) { b.cd = 3; G.projectiles.push({ sol: b.niv > 1 ? 'boulet' : 'pieu', x: b.x + 0.5, y: b.y - 1.7, x0: b.x + 0.5, y0: b.y - 1.7, tx: e.x + hasard(-0.4, 0.4), ty: e.y, engin: e.id, deg: b.niv > 1 ? 34 : 18, t: 0, d: Math.max(0.3, m / 11) }); Son.jouer(b.niv > 1 ? 'canon' : 'arc', b.x, b.y); continue; } }
     let cible = null, bd = portee * portee;
-    Spatial.autour(b.x + 0.5, b.y + 1, portee, u => { if (!u.race || u.dedans) return; const ru = royDe(u); if (ru && enGuerre(r, ru)) { const d = dist2(u.x, u.y, b.x + 0.5, b.y + 1); if (d < bd) { bd = d; cible = u; } } });
+    Spatial.autour(b.x + 0.5, b.y + 1, portee, u => { if (u.esp === 'zombie' && Zombies.debout(u)) { const d = dist2(u.x, u.y, b.x + 0.5, b.y + 1); if (d < bd) { bd = d; cible = u; } return; } if (!u.race || u.dedans) return; const ru = royDe(u); if (ru && enGuerre(r, ru)) { const d = dist2(u.x, u.y, b.x + 0.5, b.y + 1); if (d < bd) { bd = d; cible = u; } } });
     if (!cible) continue;
     b.cd = b.niv > 1 ? 2.6 : 1.6;
     if (b.niv > 1) { G.projectiles.push({ sol: 'boulet', x: b.x + 0.5, y: b.y - 1.7, x0: b.x + 0.5, y0: b.y - 1.7, tx: cible.x + hasard(-0.3, 0.3), ty: cible.y, deg: 12, t: 0, d: Math.max(0.25, Math.sqrt(bd) / 12) }); Son.jouer('canon', b.x, b.y); Effets.ajouter('fumee', b.x + 0.5, b.y - 1.5, { n: 4 }); continue; }

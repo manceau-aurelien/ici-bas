@@ -7,7 +7,7 @@ const Interface = (() => {
   let fenetre = null;
   let filtre = 'tout';
   let categorie = 'divin';
-  let tMaj = 0, tFiche = 0, tMini = 0, tEvol = 0;
+  let tMaj = 0, tFiche = 0, tMini = 0, tEvol = 0, tCombat = 0;
   let actifUI = false;
   const ICONES = { naissance: '👶', mort: '🕯️', mariage: '💍', fondation: '🏘️', royaume: '👑', guerre: '⚔️', paix: '🕊️', catastrophe: '🔥', divin: '✨', exploit: '🏅', savoir: '💡', divers: '📜' };
 
@@ -25,6 +25,8 @@ const Interface = (() => {
       onglets.appendChild(b);
     }
     dessinerPouvoirs();
+    $('combien').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Pouvoirs.combien[$('combien').dataset.cle] = +b.dataset.n; Son.jouer('clic'); majAide(); });
+    Createur.init();
     $('taillePinceau').addEventListener('input', e => { Pouvoirs.rayon = +e.target.value; });
     $('fiche').addEventListener('click', e => {
       const s = e.target.closest('[data-dire]'); if (s && fiche && fiche.type === 'hab') { parlerA(fiche.id, s.textContent); return; }
@@ -78,6 +80,10 @@ const Interface = (() => {
   function majAide() {
     const p = Pouvoirs.def(Pouvoirs.actif);
     $('aidePouvoir').textContent = p ? p.desc : '';
+    const cle = p && p.race && p.id !== 'personnage' ? 'peuple' : p && p.id === 'zombies' ? 'zombies' : '', cz = $('combien');
+    cz.classList.toggle('cache', !cle);
+    cz.innerHTML = cle ? COMBIEN[cle].map(([n, t]) => `<button type="button" data-n="${n}" class="${Pouvoirs.combien[cle] === n ? 'on' : ''}">${t}</button>`).join('') : ''; cz.dataset.cle = cle;
+    Createur.montrer(actifUI && !!p && p.id === 'personnage');
     $('pinceau').querySelector('label').style.display = p && p.pinceau ? '' : 'none';
   }
 
@@ -86,7 +92,7 @@ const Interface = (() => {
     flaner(false);
     for (const id of ['haut', 'bas', 'minicarte']) $(id).classList.toggle('cache', !oui);
     $('accueil').classList.toggle('cache', oui);
-    if (!oui) { fermerFenetre(); fermerFiche(); }
+    if (!oui) { fermerFenetre(); fermerFiche(); Createur.montrer(false); }
   }
 
   // --- annonces (à gauche) ---
@@ -145,10 +151,11 @@ const Interface = (() => {
     for (const r of G.roys.values()) guerres += r.guerres.length;
     guerres /= 2;
     $('compteurs').innerHTML = `<span title="Habitants">👥 <b>${G.habs.size}</b></span><span title="Villages">🏘️ <b>${G.vils.size}</b></span><span title="Royaumes">👑 <b>${G.roys.size}</b></span>`
-      + (guerres ? `<span title="Guerres en cours">⚔️ <b>${guerres}</b></span>` : '') + `<span title="Animaux">🐾 <b>${G.anis.size}</b></span>`;
+      + (guerres ? `<span title="Guerres en cours">⚔️ <b>${guerres}</b></span>` : '') + (() => { const nz = Zombies.nombre(), t = Zombies.liste().length; let mo = 0; for (const h of G.habs.values()) if (h.infecte) mo++; return `<span title="Animaux">🐾 <b>${G.anis.size - t}</b></span>` + (nz ? `<span class="cz" title="Morts-vivants debout">🧟 <b>${nz}</b></span>` : '') + (mo ? `<span class="cz" title="Habitants mordus : le mal couve">🩸 <b>${mo}</b></span>` : ''); })();
     document.querySelectorAll('#vitesses button').forEach(b => b.classList.toggle('actif', +b.dataset.v === Jeu.vitesse));
     if (fenetre === 'favoris') remplirFavoris();
     if (fenetre === 'prieres') remplirPrieres();
+    if (fenetre === 'combattants') { tCombat = (tCombat || 0) + 1; if (tCombat % 8 === 0) remplirCombattants(); }
     if (fenetre === 'evolution') { tEvol = (tEvol || 0) + 1; if (tEvol % 6 === 0) Evolution.remplir($('fenCorps')); }
     majPrieres();
   }
@@ -169,6 +176,8 @@ const Interface = (() => {
     }
     x.globalAlpha = 1;
     for (const v of G.vils.values()) { const r = G.roys.get(v.roy); x.fillStyle = r ? r.couleur : '#fff'; x.strokeStyle = '#000'; x.lineWidth = 1; x.beginPath(); x.arc(v.x * k, v.y * k, 2.5, 0, 7); x.fill(); x.stroke(); }
+    if (!G.vils.size) { x.fillStyle = '#ffffff'; for (const h of G.habs.values()) x.fillRect(h.x * k - 1, h.y * k - 1, 2.4, 2.4); } // les premiers habitants d'un monde vide
+    x.fillStyle = '#c4f06a'; for (const a of Zombies.liste()) x.fillRect(a.x * k - 1.2, a.y * k - 1.2, 2.6, 2.6);
     const cam = Rendu.cam;
     x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 1.5;
     x.strokeRect(cam.x0 * k, cam.y0 * k, (cam.x1 - cam.x0) * k, (cam.y1 - cam.y0) * k);
@@ -177,6 +186,7 @@ const Interface = (() => {
   // --- fiches ---
   function ouvrir(cible, centrer) {
     if (!cible) return;
+    if (Pouvoirs.actif === 'personnage') choisirPouvoir('inspecter'); // les deux panneaux se partagent la même place
     if (cible.type === 'hab' && !G.habs.has(cible.id) && G.morts.has(cible.id)) cible = { type: 'mort', id: cible.id };
     fiche = { type: cible.type, id: cible.id };
     $('fiche').classList.remove('cache');
@@ -221,6 +231,7 @@ const Interface = (() => {
           <div class="idees" id="fIdees"></div></div>` : ''}
         <div class="jauges" id="fJauges"></div>
         <div id="fVie"></div>
+        <div id="fCombat"></div>
         <div class="ame" id="fEquip"></div>
         <div id="fTete"></div>
         <h4>Son âme</h4><div class="ame" id="fAme"></div>
@@ -283,13 +294,14 @@ const Interface = (() => {
       el.querySelector('#fJauges').innerHTML = '';
     } else {
       const activite = h.dedans ? (h.tache && h.tache.type === 'dormir' ? 'dort à la maison' : h.act || 'est à l\'intérieur') : (h.act || (estBebe(h) ? 'est porté' + accordE(h) + ' par sa mère' : 'flâne'));
-      el.querySelector('#fAct').innerHTML = `<b>${echapper(h.prenom)}</b> ${echapper(activite)}${h.malade ? ' <span style="color:#9ad06a">(malade)</span>' : ''}${h.deuil > 0 ? ' <span class="mortt">(en deuil)</span>' : ''}`;
+      el.querySelector('#fAct').innerHTML = `<b>${echapper(h.prenom)}</b> ${echapper(activite)}${h.infecte ? ` <span class="mordu">🩸 ${h.infecte.t / h.infecte.d > 0.62 ? 'mordu' + accordE(h) : h.infecte.etat === 'cache' ? 'mordu' + accordE(h) + ', le cache' : 'mordu' + accordE(h) + ', la fièvre monte'} · il lui reste environ ${h.infecte.t > JOUR ? (h.infecte.t / JOUR).toFixed(1).replace('.', ',') + ' jour' + (h.infecte.t >= JOUR * 2 ? 's' : '') : 'quelques heures'}</span>` : h.malade ? ' <span style="color:#9ad06a">(malade)</span>' : ''}${h.deuil > 0 ? ' <span class="mortt">(en deuil)</span>' : ''}`;
       const j = (nom, val, coul) => `<span>${nom}</span><div class="jauge"><i style="width:${Math.round(clamp(val, 0, 1) * 100)}%;background:${coul}"></i></div>`;
       el.querySelector('#fJauges').innerHTML = j('Santé', h.pv / h.pvMax, '#e56b5a') + j('Ventre', 1 - h.faim, '#e8c46a') + j('Humeur', h.humeur / 100, '#8fd06a') + (h.ame && h.ame.voix && h.ame.esprit ? j('Confiance', h.ame.esprit.conf / 100, '#a9a0f0') : '');
     }
     if (force || !el.querySelector('#fTraits').childElementCount) {
       el.querySelector('#fTraits').innerHTML = (h.heros ? '<span class="trait" title="Choisi par les dieux">🛡️ Héros</span>' : '') + (h.traits || []).map(t => `<span class="trait" title="${TRAITS[t].d}">${nomTrait(h, t)}</span>`).join('');
     }
+    ficheCombat(el, h, mort);
     ficheTete(el, h, mort);
     ficheAme(el, h, mort);
     poser(el.querySelector('#fEquip'), Evolution.equipement(h));
@@ -311,6 +323,27 @@ const Interface = (() => {
     const htmlB = bio.map(b => `<li><span>An ${b.an}</span>${echapper(b.texte)}</li>`).join('');
     const ul = el.querySelector('#fBio');
     if (ul.innerHTML !== htmlB) ul.innerHTML = htmlB;
+  }
+
+  // --- savoir se battre : ce que la pratique lui a appris ---
+  function ficheCombat(el, h, mort) {
+    const z = el.querySelector('#fCombat'), c = h.cbt;
+    if (!c || (mort ? (h.deces - h.naissance) / AN < RACES[h.race].adulte : estEnfant(h))) { poser(z, ''); return; }
+    const r = Combat.rang(h), n = Combat.niveau(h), suite = Combat.RANGS[r + 1];
+    const etoiles = '<i class="on"></i>'.repeat(r) + '<i></i>'.repeat(5 - r);
+    const faits = [c.n ? accord(c.n, 'combat') : 'aucun combat', h.tues ? `${accord(h.tues, 'adversaire')} vaincu${h.tues > 1 ? 's' : ''}` : '', c.z ? `${accord(c.z, 'mort')} remis sous terre` : ''].filter(Boolean).join(' · ');
+    poser(z, `<h4>Au combat</h4><div class="combat"><div class="cb-rang"><b>${Combat.RANGS[r].n[h.sexe === 'f' ? 1 : 0]}</b><span class="galons">${etoiles}</span><em>${Math.round(n)}</em></div><small>${mort ? '' : echapper(premiereMaj(Combat.RANGS[r].d)) + '. '}${premiereMaj(faits)}.</small>
+      <div class="cb-stats">${Combat.CLES.map(k => { const s = Combat.STATS[k]; return `<span title="${echapper(s.d)}">${s.ic} ${s.nom}</span><div class="jauge" title="${echapper(s.d)}"><i style="width:${Math.round(c[k])}%;background:${c[k] >= 64 ? '#f2c93a' : c[k] >= 32 ? '#e8a05a' : '#a89a80'}"></i></div><b>${Math.round(c[k])}</b>`; }).join('')}</div></div>`);
+  }
+  // --- les combattants du monde, du meilleur au moins bon ---
+  function remplirCombattants() {
+    const l = [...G.habs.values()].filter(estAdulte).map(h => [h, Combat.niveau(h)]).sort((a, b) => b[1] - a[1]), corps = $('fenCorps');
+    const compte = Combat.RANGS.map((r, i) => l.filter(x => Combat.rang(x[0]) === i).length);
+    const html = l.length ? `<div class="sous" style="margin-bottom:8px">On ne naît pas combattant : chaque coup donné, évité ou reçu apprend quelque chose. L'entraînement aide, mais seuls les vrais combats font les vétérans.</div>
+      <div class="traits" style="margin-bottom:10px">${Combat.RANGS.map((r, i) => compte[i] ? `<span class="trait" title="${echapper(premiereMaj(r.d))}">${r.n[0]} × ${compte[i]}</span>` : '').join('')}</div>
+      <table class="combattants"><tr><th></th><th>Habitant</th>${Combat.CLES.map(k => `<th title="${echapper(Combat.STATS[k].nom + ' : ' + Combat.STATS[k].d)}">${Combat.STATS[k].ic}</th>`).join('')}<th title="Combats livrés">Combats</th><th title="Morts-vivants abattus">🧟</th></tr>
+      ${l.slice(0, 60).map(([h, n], i) => { const v = villageDe(h); return `<tr class="r${Combat.rang(h)}"><td><em>${Math.round(n)}</em></td><td>${h.infecte ? '🩸 ' : ''}${lienHab(h.id)}<small>${Combat.nomRang(h)} · ${nomMetier(h).toLowerCase()}${v ? ' · ' + echapper(v.nom) : ''}</small></td>${Combat.CLES.map(k => `<td>${Math.round(h.cbt[k])}</td>`).join('')}<td>${h.cbt.n}</td><td>${h.cbt.z || ''}</td></tr>`; }).join('')}</table>${l.length > 60 ? `<div class="sous">… et ${l.length - 60} autres.</div>` : ''}` : '<div class="vide">Personne pour l\'instant. Fais naître quelqu\'un (onglet « Peuples »).</div>';
+    if (corps._p !== html) { corps._p = html; corps.innerHTML = html; }
   }
 
   // --- l'âme : rêve, manie, ce qu'il pense de toi, ses proches, ses souvenirs ---
@@ -535,8 +568,18 @@ const Interface = (() => {
       ${b.type === 'maison' ? `<h4>Ceux qui y vivent (${hab.length}/${capacite(b)})</h4><div class="famille">${hab.map(id => lienHab(id)).join('<br>') || '<span class="vide">Personne</span>'}</div>` : ''}`;
   }
 
+  function ficheZombie(a) {
+    const q = a.qui, n = Zombies.nomDe(a), etat = { corps: 'ne bouge plus. Pour l\'instant', sort: 'sort de terre', leve: 'se relève', erre: 'erre, sans but', chasse: 'a senti quelqu\'un', maison: 'frappe à une porte' }[a.phase] || 'erre';
+    if (!$('zPortrait')) $('fCorps').innerHTML = `<div class="fiche-tete"><canvas class="portrait" id="zPortrait" width="184" height="224"></canvas><div><h3>${n ? echapper(n) : 'Un mort sans nom'}</h3><div class="sous">Mort-vivant · ${(q.sexe === 'f' ? RACES[q.race].singF : RACES[q.race].sing).toLowerCase()} autrefois</div><div class="actions"><button data-a="fermer">✕</button></div></div></div><div class="activite" id="zAct"></div><div class="jauges" id="zJ"></div><div class="famille" id="zQui"></div>`;
+    Persos.portrait($('zPortrait'), Persos.mortVivant(a), '#6d6a5c');
+    poser($('zAct'), `${premiereMaj(etat)}.`);
+    poser($('zJ'), `<span>Ce qui tient</span><div class="jauge"><i style="width:${Math.round(clamp(a.pv / a.pvMax, 0, 1) * 100)}%;background:#a9b88a"></i></div><span>Force</span><div class="jauge"><i style="width:${Math.round(clamp(a.deg / 7, 0, 1) * 100)}%;background:#e56b5a"></i></div>`);
+    poser($('zQui'), q.id && G.morts.has(q.id) ? `Avant, c'était ${lienHab(q.id)}. Quand quelqu'un l'abattra, son corps rentrera au cimetière.` : 'Personne ne sait plus qui c\'était.');
+  }
+
   function ficheAnimal(a) {
     if (!a) { fermerFiche(); return; }
+    if (a.esp === 'zombie') { ficheZombie(a); return; }
     const E = ESPECES_ANI[a.esp];
     const etat = { repos: E.gibier ? 'broute tranquillement' : 'se repose', marche: 'se promène', fuite: 's\'enfuit !', chasse: 'chasse', mange: 'mange sa proie' }[a.etat] || '';
     const m = a.maitre && (G.habs.get(a.maitre) || G.morts.get(a.maitre));
@@ -596,9 +639,9 @@ const Interface = (() => {
     fenetre = nom;
     $('fenetre').classList.remove('cache'); $('fenetre').classList.toggle('large', nom === 'evolution'); $('fenCorps')._ev = $('fenCorps')._p = '';
     document.querySelectorAll('[data-fen]').forEach(b => b.classList.toggle('actif', b.dataset.fen === nom));
-    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', courbes: 'Courbes de population', prieres: 'Les prières', evolution: 'L\'évolution des villages', options: 'Options et sauvegardes' };
+    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', combattants: 'Les combattants', courbes: 'Courbes de population', prieres: 'Les prières', evolution: 'L\'évolution des villages', options: 'Options et sauvegardes' };
     $('fenTitre').textContent = titres[nom];
-    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, prieres: remplirPrieres, evolution: () => Evolution.remplir($('fenCorps')), courbes: remplirCourbes, options: remplirOptions })[nom]();
+    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, combattants: remplirCombattants, prieres: remplirPrieres, evolution: () => Evolution.remplir($('fenCorps')), courbes: remplirCourbes, options: remplirOptions })[nom]();
   }
   function fermerFenetre() { fenetre = null; Evolution.arreter(); $('fenetre').classList.add('cache'); document.querySelectorAll('[data-fen]').forEach(b => b.classList.remove('actif')); }
 
@@ -652,13 +695,14 @@ const Interface = (() => {
     }).join('') : '<div class="vide">Aucun favori. Clique sur un habitant puis sur « ☆ Favori », ou utilise le pouvoir ⭐ Favori : tu seras prévenu de ses mariages, de ses enfants et de sa mort.</div>';
   }
 
+  const h_z = () => Zombies.liste().length > 0;
   function remplirCourbes() {
     const corps = $('fenCorps');
-    corps.innerHTML = `<canvas id="courbe" width="680" height="300" style="width:100%;background:rgba(0,0,0,0.2);border-radius:10px"></canvas><div class="sous" style="margin-top:6px">Population totale (blanc) et par royaume, saison après saison. Naissances : ${G.stats.naissances} · morts : ${G.stats.morts}.</div>`;
+    corps.innerHTML = `<canvas id="courbe" width="680" height="300" style="width:100%;background:rgba(0,0,0,0.2);border-radius:10px"></canvas><div class="sous" style="margin-top:6px">Population totale (blanc) et par royaume, saison après saison. Naissances : ${G.stats.naissances} · morts : ${G.stats.morts}.${G.stats.zombies || h_z() ? ` En pointillés verts, les morts-vivants : ${G.stats.releves || 0} habitants relevés, ${G.stats.zombies || 0} zombies abattus.` : ''}</div>`;
     const c = $('courbe'), x = c.getContext('2d');
     const h = G.stats.histo;
     if (h.length < 2) { x.fillStyle = '#c9b99c'; x.font = '14px sans-serif'; x.fillText('Il faut laisser passer un peu de temps…', 20, 40); return; }
-    const max = Math.max(10, ...h.map(p => p.pop));
+    const max = Math.max(10, ...h.map(p => Math.max(p.pop, p.z || 0)));
     const t0 = h[0].t, t1 = h[h.length - 1].t;
     const X = t => 40 + (t - t0) / Math.max(1, t1 - t0) * (c.width - 56), Y = v => c.height - 26 - v / max * (c.height - 46);
     x.strokeStyle = 'rgba(255,255,255,0.12)'; x.fillStyle = '#c9b99c'; x.font = '11px sans-serif';
@@ -672,6 +716,7 @@ const Interface = (() => {
       for (const p of h) { const v = p.roys && p.roys[id]; if (v === undefined) { commence = false; continue; } if (!commence) { x.moveTo(X(p.t), Y(v)); commence = true; } else x.lineTo(X(p.t), Y(v)); }
       x.stroke();
     }
+    if (h.some(p => p.z)) { x.strokeStyle = '#c4f06a'; x.lineWidth = 2; x.setLineDash([5, 4]); x.beginPath(); h.forEach((p, i) => i ? x.lineTo(X(p.t), Y(p.z || 0)) : x.moveTo(X(p.t), Y(p.z || 0))); x.stroke(); x.setLineDash([]); }
     x.strokeStyle = '#ffffff'; x.lineWidth = 2.5; x.beginPath(); h.forEach((p, i) => i ? x.lineTo(X(p.t), Y(p.pop)) : x.moveTo(X(p.t), Y(p.pop))); x.stroke();
   }
 
@@ -691,6 +736,7 @@ const Interface = (() => {
       <div class="sous">Le monde est aussi sauvegardé tout seul toutes les deux minutes, dans ce navigateur.</div>
       <div class="sauvegardes" id="listeSauv"></div>
       <h4>Monde</h4>
+      <label><input type="checkbox" id="optVoyageurs" ${G.regles && G.regles.voyageurs === false ? '' : 'checked'}> Des voyageurs viennent d'eux-mêmes s'installer dans les villages</label>
       <div class="rangee"><button class="btn danger" data-b="nouveau">🌍 Nouveau monde</button></div>
       <div class="sous">Graine de ce monde : ${G.graine}</div></div>`;
     corps.querySelectorAll('[data-o]').forEach(i => i.addEventListener('change', () => {
@@ -700,6 +746,7 @@ const Interface = (() => {
       else o[k] = i.checked;
       Jeu.memoriserOptions();
     }));
+    $('optVoyageurs').addEventListener('change', e => { G.regles = Object.assign({}, G.regles, { voyageurs: e.target.checked }); });
     corps.querySelectorAll('[data-v]').forEach(i => i.addEventListener('change', () => { Vie.reg[i.dataset.v] = i.checked; Jeu.memoriserOptions(); }));
     corps.querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', async () => {
       const a = b.dataset.b;

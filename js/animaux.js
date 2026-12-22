@@ -23,6 +23,11 @@ function creerAnimal(esp, x, y, ageA) {
 
 function blesserAnimal(a, deg, auteur) {
   a.pv -= deg; a.touche = 0.25;
+  if (a.esp === 'zombie') { // un mort ne fuit pas : il se tourne vers celui qui l'a frappé
+    if (a.pv <= 0) Zombies.abattre(a, auteur);
+    else if (auteur && auteur.race && Zombies.debout(a) && a.phase !== 'leve') { a.cible = auteur.id; a.phase = 'chasse'; }
+    return;
+  }
   if (a.pv <= 0) {
     a.mort = true;
     G.anis.delete(a.id);
@@ -31,7 +36,7 @@ function blesserAnimal(a, deg, auteur) {
     Effets.ajouter('poussiere', a.x, a.y, { n: 5, r: 0.2 });
     if (auteur && auteur.race && auteur.tache && E.viande) {
       if (auteur.tache.type === 'chasser') { auteur.tache.carcasse = { x: a.x, y: a.y, viande: E.viande }; auteur.tache.phase = 'depecer'; }
-      else if (E.predateur) { auteur.tues++; if (a.esp === 'ours') { ajouterBio(auteur, 'A terrassé un ours.'); Recits.courir('ours', auteur, null, null, 4); noter(`${nomComplet(auteur)} a terrassé un ours !`, { type: 'exploit', x: a.x, y: a.y, qui: [auteur.id] }); } }
+      else if (E.predateur) { auteur.tues++; Combat.victoire(auteur, a); if (a.esp === 'ours') { ajouterBio(auteur, 'A terrassé un ours.'); Recits.courir('ours', auteur, null, null, 4); noter(`${nomComplet(auteur)} a terrassé un ours !`, { type: 'exploit', x: a.x, y: a.y, qui: [auteur.id] }); } }
     }
     for (const b of G.anis.values()) if (b.cible === a.id) { b.cible = 0; if (b.etat === 'chasse') { b.etat = 'mange'; b.t = 0; b.x2 = a.x; b.y2 = a.y; } }
   } else if (!ESPECES_ANI[a.esp].predateur && auteur) { a.etat = 'fuite'; a.fuyant = { x: auteur.x, y: auteur.y }; a.t = 0; a.but = null; }
@@ -88,6 +93,7 @@ function majAnimal(a, dt, compte) {
     return;
   }
   a.nage = false;
+  if (E.zombie) { Zombies.maj(a, dt); return; }
   // une bête apprivoisée suit son maître
   if (a.maitre && majCompagnon(a, dt)) return;
 
@@ -141,7 +147,7 @@ function majAnimal(a, dt, compte) {
         a.cd = (a.cd || 0) - dt;
         if (a.cd <= 0) {
           a.cd = 1.1;
-          if (c.race) blesser(c, E.deg * hasard(0.7, 1.3), a);
+          if (c.race) Combat.subir(c, a, E.deg * hasard(0.7, 1.3), 0.95);
           else { blesserAnimal(c, E.deg * 1.5, a); if (c.mort) { a.etat = 'mange'; a.t = 0; } }
           Son.jouer(a.esp === 'ours' ? 'grogne' : 'grogne', a.x, a.y, 0.5);
         }

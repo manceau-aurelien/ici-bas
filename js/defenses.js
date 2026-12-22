@@ -118,6 +118,7 @@ const Defenses = (() => {
   function fermee(h, i) {
     if (!(M.mur[i] & 8) || M.murPv[i] <= 0) return false;
     const v = G.vils.get(M.murVil[i]); if (!v || v.id === h.vil) return false;
+    if (h.esp === 'zombie') return true;
     const a = h.roy ? G.roys.get(h.roy) : royDe(h), b = G.roys.get(v.roy);
     return !!(a && b && a !== b && enGuerre(a, b));
   }
@@ -227,7 +228,7 @@ const Defenses = (() => {
     if (p.but && p.but.i !== undefined && M.mur[p.but.i]) { if (dist2(x, y, p.but.x, p.but.y) < 0.6) frapper(p.but.i, p.deg * hasard(0.7, 1.2), x, y); }
     else { const b = p.but && G.bats.get(p.but.b) || G.bats.get(M.occ[caseDe(x, y)]); if (b) { b.pv -= p.deg * 0.6; if (b.pv <= 0) detruireBatiment(b, 'détruit pendant le siège'); } }
     if (p.engin) { const e = G.engins.get(p.engin); if (e && dist2(e.x, e.y, x, y) < 0.9) e.pv -= p.deg; return; }
-    Spatial.autour(x, y, 0.8, u => { if (u.race && !u.dedans) blesser(u, 7, null); });
+    Spatial.autour(x, y, 0.8, u => { if (u.race && !u.dedans) blesser(u, 7, null); else if (u.esp === 'zombie' && !u.mort) blesserAnimal(u, 16, null); });
   }
 
   return { niv, estPorte, nomMur, tracer, planifier, retirer, poser, manque, aFaire, prochain, complete, solidite, fermee, frapper, majVillage, majEngins, impact, COUT, dehors,

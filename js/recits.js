@@ -33,7 +33,8 @@ const Recits = (() => {
     if (h.tenu) return choisir(['JE VOLE !', 'Je vois ma maison d\'ici !', 'Pose-moi. Pose-moi. Doucement.', 'Personne ne me croira.']);
     if (t === 'ecouteCiel') return choisir(['C\'est à moi que ça parle ?', 'Je ne rêve pas. Je ne rêve pas.', 'Dire quelque chose d\'intelligent. Vite.']);
     if (h.faim > 0.8) p(9, 'J\'ai si faim que je mangerais mes chaussures.', 'Manger. Après, je réfléchirai.', 'Mon ventre parle plus fort que moi.');
-    if (h.malade > 0) p(9, 'Tout tourne.', 'Et si je ne guérissais pas ?', 'Il ne faut pas que les petits voient que je tremble.', 'J\'ai froid et j\'ai chaud. Il faudrait choisir.');
+    if (h.infecte) { const f = 1 - h.infecte.t / h.infecte.d; p(16, ...(f < 0.38 ? ['Ce n\'est qu\'une morsure. Une petite.', 'Ça ne saigne presque plus. C\'est bon signe. C\'est forcément bon signe.', 'Personne n\'a vu. Je crois.'] : f < 0.75 ? [h.infecte.etat === 'cache' ? 'Tirer sur la manche. Sourire. Ne pas trembler.' : 'Ils me regardent comme si j\'étais déjà parti' + E(h) + '.', 'J\'ai froid jusque dans les dents.', 'Et si j\'étais celui qui guérit ?'] : ['J\'ai faim. Mais pas de pain.', 'Leurs voix sont loin. Leur odeur est tout près.', 'Je m\'appelle ' + h.prenom + '. Je m\'appelle ' + h.prenom + '. Je m\'appelle…'])); }
+    else if (h.malade > 0) p(9, 'Tout tourne.', 'Et si je ne guérissais pas ?', 'Il ne faut pas que les petits voient que je tremble.', 'J\'ai froid et j\'ai chaud. Il faudrait choisir.');
     // le cœur
     if (h.deuil > 0) { const m = G.morts.get(a.dernierDeuil) || mort; if (m) p(9, `${m.prenom}. ${m.prenom}. ${m.prenom}.`, `J'allais le raconter à ${m.prenom}. Et puis je me suis rappelé.`, 'Les gens parlent. Je vois leurs bouches bouger.', `Je n'ai pas dit au revoir à ${m.prenom}.`); }
     else if (mort) p(1.6, `${mort.prenom} aurait aimé ce matin.`, `Je fais ce geste comme ${mort.prenom}. Je viens de m'en rendre compte.`);
@@ -59,6 +60,8 @@ const Recits = (() => {
     if (v && v.fete > 0) p(5, 'Je danse mal. Tant pis.', 'Qu\'on ne me dise jamais que cette nuit n\'a pas existé.');
     if (h.metier === 'soldat' && h.eq && h.eq.arme && h.eq.arme.nom) p(2, `« ${h.eq.arme.nom} » me tire le bras. On dirait qu'elle veut y aller.`, `« ${h.eq.arme.nom} » a eu d'autres mains avant la mienne. Peut-être.`);
     if (v && v.savoirs && v.recherche && (h.traits.includes('curieux') || h.traits.includes('habile'))) p(2, `Il doit y avoir un moyen, pour ${Savoirs.nomMin(v.recherche.id, v.race)}. Il y a toujours un moyen.`, 'Et si on le mettait à l\'envers ? Non. Si ! Non.');
+    if (v && v.menaceLoin) p(4, 'On les entend, la nuit. Ils ne parlent pas. Ils soufflent.', 'Compter les siens. Fermer la porte. Recompter.', Combat.rang(h) >= 3 ? 'Qu\'ils viennent. Je connais leur pas.' : Combat.rang(h) < 1 ? 'Si un mort arrive, je fais quoi ? Je cours. Voilà. Je cours.' : null);
+    if (Combat.rang(h) >= 3) p(2, 'Le pied gauche en avant. Toujours. Même pour cueillir des pommes.', 'Je dors d\'un œil. L\'autre se souvient.');
     if (h.traits.includes('grincheux')) p(1.8, 'Trop de bruit.', 'Tout le monde est de bonne humeur. C\'est suspect.', 'C\'était mieux hier. Et hier, c\'était déjà nul.');
     if (h.traits.includes('gourmand')) p(1.4, 'Il reste de la tarte ? Il reste sûrement de la tarte.');
     if (h.traits.includes('reveur')) p(1.4, 'Ce nuage ressemble à quelqu\'un que je ne connais pas encore.', 'Et si on était le rêve d\'une poule ?');
@@ -210,6 +213,8 @@ const Recits = (() => {
       bagarre: () => [`${p} et ${q} se sont battus.`, `${p} y a laissé deux dents.`, `${q} a perdu une oreille. On la cherche encore.`, `Quand ${p} a frappé ${q}, un arbre est tombé, et l'arbre a demandé pardon.`],
       noces: () => [`${p} et ${q} se sont mariés.`, `Au mariage ${Dp}, on a dansé trois jours.`, `Au mariage ${Dp}, le pain était plus haut que la maison.`, `La lune est venue au mariage ${Dp}. Elle a repris de la soupe.`],
       loup: () => [`Un loup a emporté ${p}.`, 'Le loup avait les yeux rouges.', `Le loup portait le manteau ${Dp}.`, 'Le loup frappe aux portes, le soir, et demande poliment du sel.'],
+      zombie: () => [h && G.morts.has(h.id) ? `Les morts ont pris ${p}.` : 'Des morts marchent. Je les ai vus.', 'Ils ne dorment pas. Ils attendent qu\'on dorme.', 'Ils connaissent nos prénoms. Ils les disent à l\'envers.', 'Le chef des morts est poli. Il frappe trois coups, et il demande s\'il dérange.'],
+      mordu: () => [`${p} a été mordu${e}.`, `${p} a déjà les yeux qui changent.`, `La nuit, ${p} parle avec ceux d'en dessous.`, `${p} a mordu en retour. C'est le mort qui est tombé malade.`],
       idee: () => [`${p} a trouvé ${x.nom}.`, `${p} a trouvé ${x.nom} en dormant.`, `C'est une poule qui a soufflé l'idée à ${p}.`, `${p} a trouvé ${x.nom}, mais ne sait plus où ${ilElle(h)} l'a ${/^(la|les) /.test(x.nom) ? 'mise' : 'mis'}.`],
       guerre: () => [`C'est la guerre contre ${leR(x)}.`, 'Ils sont mille, en face.', 'Ils sont dix mille, et ils mangent des clous.', 'Leur chef est grand comme trois maisons. Il dort debout, dans la mer.']
     }[type]();

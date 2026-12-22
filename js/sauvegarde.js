@@ -49,14 +49,14 @@ const Sauvegarde = (() => {
       objets: [...G.objets.values()].filter(o => !o.chute),
       bats: [...G.bats.values()],
       habs,
-      anis: [...G.anis.values()].map(a => Object.assign({}, a, { tenu: false })),
+      anis: [...G.anis.values()].map(a => Object.assign({}, a, { tenu: false, ch: null, _enFile: false, _h: null })),
       vils: [...G.vils.values()].map(v => Object.assign({}, v, { membres: [...v.membres] })),
       roys: [...G.roys.values()],
       morts: [...G.morts.values()],
       mortsVils: G.mortsVils,
       feux: [...G.feux.entries()],
       bateaux: [], groupes: [...G.groupes.values()].filter(g => !g.bateau),
-      chronique: G.chronique, stats: G.stats, meteo: G.meteo, benedictions: G.benedictions,
+      chronique: G.chronique, stats: G.stats, meteo: G.meteo, benedictions: G.benedictions, regles: G.regles,
       vie: G.vie, favoris: [...G.favoris], versionTerritoire: G.versionTerritoire || 0,
       camera: { x: Rendu.cam.x, y: Rendu.cam.y, z: Rendu.cam.zc }
     };
@@ -85,15 +85,17 @@ const Sauvegarde = (() => {
     for (const [i, f] of e.feux) G.feux.set(i, f);
     for (const g of e.groupes || []) G.groupes.set(g.id, g);
     G.chronique = e.chronique || []; G.stats = e.stats || G.stats; G.meteo = e.meteo || G.meteo; G.benedictions = e.benedictions || [];
+    G.regles = e.regles || { voyageurs: true };
     G.favoris = new Set(e.favoris || []);
     G.versionTerritoire = (e.versionTerritoire || 0) + 1;
     G.camera = e.camera;
     G.vie = Object.assign(nouvelleVie(), e.vie || {}); // un monde d'avant cette version n'a pas encore d'âmes : on les lui donne
     Ame.completer();
+    Combat.completer(); // un monde d'avant les qualités de combat : on les devine d'après la vie de chacun
     for (const v of G.vils.values()) if (!v.savoirs) Savoirs.initier(v); // un village d'avant les savoirs sait ce que son âge laisse supposer
     // on reloge ceux qui logeaient dans un bâtiment disparu
     for (const h of G.habs.values()) { if (h.maison && !G.bats.has(h.maison)) h.maison = 0; h.px = h.x; h.py = h.y; h._enFile = false; h.ch = null; }
-    for (const a of G.anis.values()) { a.px = a.x; a.py = a.y; }
+    for (const a of G.anis.values()) { a.px = a.x; a.py = a.y; a._enFile = false; a.ch = null; }
     Chemins.preparer();
     return G;
   }

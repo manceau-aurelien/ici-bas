@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ici-Bas · un petit monde à regarder vivre</title>
 <link rel="icon" href="icone.svg">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <canvas id="ecran"></canvas>
@@ -27,6 +27,7 @@
     <button data-fen="evolution" title="L'évolution des villages : savoirs, armes, murs, album (E)">💡<span>Évolution</span></button>
     <button data-fen="chronique" title="Chronique du monde">📜<span>Chronique</span></button>
     <button data-fen="royaumes" title="Royaumes">👑<span>Royaumes</span></button>
+    <button data-fen="combattants" title="Les combattants : qui sait se battre, et qui apprend (K)">⚔️<span>Combattants</span></button>
     <button data-fen="favoris" title="Tes favoris">⭐<span>Favoris</span></button>
     <button data-fen="courbes" title="Courbes de population">📈<span>Courbes</span></button>
     <button data-fen="options" title="Options et sauvegardes">⚙️</button>
@@ -40,6 +41,9 @@
 <!-- fiche de ce qu'on observe -->
 <aside id="fiche" class="panneau cache"></aside>
 
+<!-- composer un personnage -->
+<aside id="createur" class="panneau cache"></aside>
+
 <!-- fenêtres -->
 <section id="fenetre" class="panneau cache"><div class="tete"><h2 id="fenTitre"></h2><button class="fermer" data-fermer="fenetre">✕</button></div><div id="fenCorps"></div></section>
 
@@ -47,7 +51,7 @@
 <footer id="bas" class="cache">
   <div id="onglets"></div>
   <div id="pouvoirs"></div>
-  <div id="pinceau"><label>Taille <input type="range" id="taillePinceau" min="1" max="9" value="3"></label><span id="aidePouvoir"></span></div>
+  <div id="pinceau"><label>Taille <input type="range" id="taillePinceau" min="1" max="9" value="3"></label><span id="combien" class="cache"></span><span id="aidePouvoir"></span></div>
 </footer>
 <div id="minicarte" class="cache"><canvas id="miniCanvas"></canvas></div>
 <div id="infobulle" class="cache"></div>
@@ -58,7 +62,7 @@
   <div class="carte-accueil">
     <h1>Ici-Bas</h1>
     <p class="sous-titre">Un petit monde à regarder vivre</p>
-    <p class="intro">Façonne une île, fais-y naître des peuples, puis regarde-les bâtir, s'aimer, vieillir, se quereller… Chaque habitant a un nom, une famille, un rêve, des souvenirs et des choses à dire. Approche-toi pour les écouter. Parle-leur avec tes mots : ils te comprennent, pèsent le pour et le contre, et ce que tu dis peut changer leur vie.</p>
+    <p class="intro">Le monde commence vide. Façonne ton île, choisis qui l'habite, puis regarde-les bâtir, s'aimer, vieillir, se quereller… Chaque habitant a un nom, une famille, un rêve, des souvenirs et des choses à dire. Approche-toi pour les écouter. Parle-leur avec tes mots : ils te comprennent, pèsent le pour et le contre, et ce que tu dis peut changer leur vie.</p>
     <div id="choixAccueil">
       <button id="btnContinuer" class="grand cache">Continuer mon monde</button>
       <div class="options-monde">
@@ -68,8 +72,12 @@
           <label><input type="radio" name="forme" value="archipel"> Archipel</label>
         </div>
         <div class="ligne"><span>Habitants</span>
-          <label><input type="radio" name="peuples" value="tous" checked> Les quatre peuples</label>
-          <label><input type="radio" name="peuples" value="aucun"> Monde vierge (je les pose)</label>
+          <label><input type="radio" name="peuples" value="aucun" checked> Personne, je les choisis</label>
+          <label><input type="radio" name="peuples" value="tous"> Les quatre peuples</label>
+        </div>
+        <div class="ligne"><span>Animaux</span>
+          <label><input type="radio" name="animaux" value="aucun" checked> Aucun</label>
+          <label><input type="radio" name="animaux" value="sauvages"> Une faune sauvage</label>
         </div>
         <div class="ligne"><span>Graine</span><input type="text" id="graine" placeholder="au hasard" size="12"></div>
       </div>
@@ -81,40 +89,43 @@
 <div id="chargement" class="cache"><div>Le monde se forme…</div></div>
 <input type="file" id="fichierImport" accept=".icibas,.json" class="cache">
 
-<script src="js/outils.js?v=5"></script>
-<script src="js/noms.js?v=5"></script>
-<script src="js/etat.js?v=5"></script>
-<script src="js/monde.js?v=5"></script>
-<script src="js/chemins.js?v=5"></script>
-<script src="js/nature.js?v=5"></script>
-<script src="js/batiments.js?v=5"></script>
-<script src="js/habitants.js?v=5"></script>
-<script src="js/animaux.js?v=5"></script>
-<script src="js/villages.js?v=5"></script>
-<script src="js/royaumes.js?v=5"></script>
-<script src="js/ame.js?v=5"></script>
-<script src="js/paroles.js?v=5"></script>
-<script src="js/recits.js?v=5"></script>
-<script src="js/ciel.js?v=5"></script>
-<script src="js/scenes.js?v=5"></script>
-<script src="js/langue.js?v=5"></script>
-<script src="js/esprit.js?v=5"></script>
-<script src="js/actes.js?v=5"></script>
-<script src="js/oreille.js?v=5"></script>
-<script src="js/savoirs.js?v=5"></script>
-<script src="js/defenses.js?v=5"></script>
-<script src="js/simulation.js?v=5"></script>
-<script src="js/pouvoirs.js?v=5"></script>
-<script src="js/dessin-terrain.js?v=5"></script>
-<script src="js/dessin-sprites.js?v=5"></script>
-<script src="js/dessin-ages.js?v=5"></script>
-<script src="js/dessin-persos.js?v=5"></script>
-<script src="js/dessin-vie.js?v=5"></script>
-<script src="js/rendu.js?v=5"></script>
-<script src="js/son.js?v=5"></script>
-<script src="js/sauvegarde.js?v=5"></script>
-<script src="js/fenetre-savoirs.js?v=5"></script>
-<script src="js/interface.js?v=5"></script>
-<script src="js/jeu.js?v=5"></script>
+<script src="js/outils.js?v=6"></script>
+<script src="js/noms.js?v=6"></script>
+<script src="js/etat.js?v=6"></script>
+<script src="js/monde.js?v=6"></script>
+<script src="js/chemins.js?v=6"></script>
+<script src="js/nature.js?v=6"></script>
+<script src="js/batiments.js?v=6"></script>
+<script src="js/habitants.js?v=6"></script>
+<script src="js/animaux.js?v=6"></script>
+<script src="js/combat.js?v=6"></script>
+<script src="js/zombies.js?v=6"></script>
+<script src="js/villages.js?v=6"></script>
+<script src="js/royaumes.js?v=6"></script>
+<script src="js/ame.js?v=6"></script>
+<script src="js/paroles.js?v=6"></script>
+<script src="js/recits.js?v=6"></script>
+<script src="js/ciel.js?v=6"></script>
+<script src="js/scenes.js?v=6"></script>
+<script src="js/langue.js?v=6"></script>
+<script src="js/esprit.js?v=6"></script>
+<script src="js/actes.js?v=6"></script>
+<script src="js/oreille.js?v=6"></script>
+<script src="js/savoirs.js?v=6"></script>
+<script src="js/defenses.js?v=6"></script>
+<script src="js/simulation.js?v=6"></script>
+<script src="js/pouvoirs.js?v=6"></script>
+<script src="js/dessin-terrain.js?v=6"></script>
+<script src="js/dessin-sprites.js?v=6"></script>
+<script src="js/dessin-ages.js?v=6"></script>
+<script src="js/dessin-persos.js?v=6"></script>
+<script src="js/dessin-vie.js?v=6"></script>
+<script src="js/rendu.js?v=6"></script>
+<script src="js/son.js?v=6"></script>
+<script src="js/sauvegarde.js?v=6"></script>
+<script src="js/fenetre-savoirs.js?v=6"></script>
+<script src="js/createur.js?v=6"></script>
+<script src="js/interface.js?v=6"></script>
+<script src="js/jeu.js?v=6"></script>
 </body>
 </html>

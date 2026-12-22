@@ -28,6 +28,8 @@ const POUVOIRS = [
   { id: 'nain', cat: 'vie', nom: 'Nains', ic: '🧔', desc: 'Petits et solides, aiment les collines et les mines. Patients et rancuniers.', race: true },
   { id: 'orque', cat: 'vie', nom: 'Orques', ic: '👹', desc: 'Nombreux et belliqueux : ils vivent vite et grandissent vite.', race: true },
 
+  { id: 'personnage', cat: 'vie', nom: 'Personnage', ic: '✍️', desc: 'Compose quelqu\'un toi-même (peuple, âge, nom, caractère, passé), puis clique sur la terre pour l\'y faire naître.', race: true },
+
   { id: 'mouton', cat: 'animaux', nom: 'Moutons', ic: '🐑', desc: 'Paisibles, ils broutent en troupeau.' },
   { id: 'cerf', cat: 'animaux', nom: 'Cerfs', ic: '🦌', desc: 'Gibier farouche des forêts.' },
   { id: 'lapin', cat: 'animaux', nom: 'Lapins', ic: '🐇', desc: 'Petits et vite nombreux.' },
@@ -46,11 +48,16 @@ const POUVOIRS = [
   { id: 'incendie', cat: 'calamites', nom: 'Incendie', ic: '🔥', desc: 'Met le feu. Les villageois courront chercher de l\'eau.' },
   { id: 'meteore', cat: 'calamites', nom: 'Météore', ic: '☄️', desc: 'Une pierre du ciel : un cratère, des flammes, parfois un lac.' },
   { id: 'seisme', cat: 'calamites', nom: 'Séisme', ic: '💥', desc: 'La terre tremble et les maisons s\'écroulent.' },
+  { id: 'zombies', cat: 'calamites', nom: 'Zombies', ic: '🧟', desc: 'Les morts sortent de terre. Leur morsure couve un jour ou deux, puis le mordu meurt… et se relève. La Guérison soigne la morsure, la Bénédiction brûle les morts.' },
   { id: 'peste', cat: 'calamites', nom: 'Épidémie', ic: '🦠', desc: 'Une maladie qui passe d\'un habitant à l\'autre.' },
   { id: 'discorde', cat: 'calamites', nom: 'Discorde', ic: '😡', desc: 'Rend fous de rage les habitants touchés, et pousse leurs royaumes à la guerre.', pinceau: true }
 ];
 
+// Combien à la fois ? (choix affiché sous les pouvoirs)
+const COMBIEN = { peuple: [[1, 'Une personne'], [2, 'Un couple'], [4, 'Une famille'], [6, 'Une tribu']], zombies: [[1, 'Un seul'], [5, 'Une bande'], [15, 'Une horde']] };
+
 const Pouvoirs = (() => {
+  const combien = { peuple: 6, zombies: 5 };
   let actif = 'inspecter';
   let rayon = 3;
   let tenu = null;     // habitant ou animal attrapé par la main divine
@@ -100,10 +107,26 @@ const Pouvoirs = (() => {
       case 'humain': case 'sylvain': case 'nain': case 'orque': {
         if (!debut) break;
         if (!terre(i) || !marchable(i)) { Interface.message('Il faut poser les habitants sur la terre ferme.'); break; }
-        const membres = creerTribu(actif, wx, wy, hasardEntier(5, 6));
+        const membres = creerTribu(actif, wx, wy, combien.peuple === 6 ? hasardEntier(5, 6) : combien.peuple);
         Effets.ajouter('etoiles', wx, wy, { n: 16, r: 1 });
         Son.jouer('apparition', wx, wy);
-        if (!membres[0].vil) noter(`Une tribu ${RACES[actif].nom.toLowerCase()} apparaît, menée par ${nomComplet(membres[0])}.`, { type: 'divin', x: wx, y: wy, qui: membres.map(h => h.id), imp: 1 });
+        if (!membres[0].vil) noter(membres.length === 1 ? `${nomComplet(membres[0])} apparaît, seul${accordE(membres[0])} au milieu du monde.` : membres.length < 5 ? `${nomComplet(membres[0])} et ${nomComplet(membres[1])} apparaissent${membres.length > 2 ? ' avec leurs enfants' : ', main dans la main'}.` : `Une tribu ${RACES[actif].nom.toLowerCase()} apparaît, menée par ${nomComplet(membres[0])}.`, { type: 'divin', x: wx, y: wy, qui: membres.map(h => h.id), imp: 1 });
+        break;
+      }
+      case 'personnage': {
+        if (!debut) break;
+        if (!terre(i) || !marchable(i)) { Interface.message('Il faut poser les habitants sur la terre ferme.'); break; }
+        Createur.poser(wx, wy);
+        break;
+      }
+      case 'zombies': {
+        if (!debut) break;
+        if (!terre(i) || !marchable(i)) { Interface.message('Les morts sortent de la terre ferme, pas de l\'eau.'); break; }
+        const n = Zombies.invoquer(wx, wy, combien.zombies);
+        if (!n) break;
+        Son.jouer('zombie', wx, wy); Effets.secousse(n > 5 ? 1.6 : 0.7);
+        noter(n > 1 ? `La terre s'ouvre : ${n} morts en sortent.` : 'La terre s\'ouvre : un mort en sort.', { type: 'catastrophe', x: wx, y: wy, imp: 1 });
+        Ciel.acte('zombies', wx, wy, 5);
         break;
       }
       case 'mouton': case 'cerf': case 'lapin': case 'loup': case 'ours': {
@@ -143,13 +166,14 @@ const Pouvoirs = (() => {
         v.res.nourriture += 40 + v.membres.size * 2;
         Effets.ajouter('etoiles', v.x, v.y, { n: 30, r: 2 });
         Son.jouer('benir', v.x, v.y);
-        noter(`Les greniers de ${v.nom} débordent soudain de vivres.`, { type: 'divin', x: v.x, y: v.y });
+        noter(`Les greniers ${de_(v.nom)} débordent soudain de vivres.`, { type: 'divin', x: v.x, y: v.y });
         Ciel.acte('abondance', v.x, v.y, v.rayon, { nom: v.nom }); Ciel.majPrieres();
         break;
       }
       case 'guerir': {
         for (const h of G.habs.values()) if (dist2(h.x, h.y, wx, wy) < rayon * rayon) {
           if (h.malade && debut) { h.malade = 0; ajouterBio(h, 'A été guéri' + accordE(h) + ' par une lumière venue du ciel.'); bulle(h, '💚'); }
+          if (h.infecte && debut) { Zombies.guerir(h); bulle(h, '💚'); }
           h.pv = Math.min(h.pvMax, h.pv + 25 * dt);
         }
         if (chance(dt * 12)) Effets.ajouter('etoiles', wx, wy, { n: 2, r: rayon });
@@ -161,7 +185,9 @@ const Pouvoirs = (() => {
         if (!h) { Interface.message('Clique sur un habitant pour en faire un héros.'); break; }
         if (h.heros) { Interface.message(`${h.prenom} est déjà un héros.`); break; }
         if (estEnfant(h)) { Interface.message('Il faut attendre qu\'il grandisse.'); break; }
-        h.heros = true; h.pvMax *= 1.6; h.pv = h.pvMax; h.esperance *= 1.25;
+        h.heros = true; h.pvMax *= 1.35; h.esperance *= 1.25;
+        for (const k of Combat.CLES) Combat.apprendre(h, k, 90, 62); // les dieux lui apprennent en un instant ce que d'autres mettent des années à savoir
+        h.pv = h.pvMax;
         h.titre = h.sexe === 'f' ? 'la Bénie' : 'le Béni';
         if (!h.traits.includes('courageux')) { h.traits = h.traits.filter(t => t !== 'peureux'); h.traits.push('courageux'); }
         ajouterBio(h, 'A été choisi' + accordE(h) + ' par les dieux et est devenu' + accordE(h) + ' un héros.');
@@ -306,7 +332,7 @@ const Pouvoirs = (() => {
   function majMaladies(dt) {
     if ((G.pas % 10) !== 0) return;
     for (const h of G.habs.values()) {
-      if (!h.malade || h.dedans) continue;
+      if (!h.malade || h.dedans || h.infecte) continue; // la fièvre d'une morsure ne s'attrape pas en toussant
       Spatial.autour(h.x, h.y, 1.3, u => {
         if (u === h || !u.race || u.malade || u.dedans) return;
         if (chance(0.05 * (aTrait(u, 'robuste') ? 0.4 : aTrait(u, 'fragile') ? 1.6 : 1))) { u.malade = JOUR * hasard(1.2, 2.5); ajouterBio(u, 'Est tombé' + accordE(u) + ' malade.'); }
@@ -339,7 +365,7 @@ const Pouvoirs = (() => {
   }
 
   return {
-    get actif() { return actif; }, get rayon() { return rayon; }, set rayon(r) { rayon = clamp(r, 1, 9); },
+    combien, get actif() { return actif; }, get rayon() { return rayon; }, set rayon(r) { rayon = clamp(r, 1, 9); },
     def, choisir, appliquer, majImpacts, majMaladies, attraper, deplacerTenu, lacher, get tenu() { return tenu; }
   };
 })();
