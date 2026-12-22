@@ -78,6 +78,12 @@
     apparition: () => { [523, 784, 1047].forEach((f, i) => note(f, 0.9, 'sine', 0.07, i * 0.07)); },
     pluie: () => { bruit(3, 3000, 0.5, 'highpass', 0.12, 0.8); },
     attrape: () => { note(600, 0.2, 'sine', 0.08, 0, bus, 1200); },
+    flute: (v) => { const g = [523, 587, 659, 784, 880, 1047]; let t = 0, k = 2; for (let i = 0; i < 13; i++) { k = clamp(k + Math.floor(Math.random() * 5) - 2, 0, 5); const d = [0.28, 0.28, 0.56][Math.floor(Math.random() * 3)]; note(g[k], d * 1.25, 'sine', 0.085 * v, t); note(g[k] * 2, d, 'sine', 0.012 * v, t); t += d; } },
+    tambour: (v) => { for (let i = 0; i < 16; i++) { const f = i % 4 === 0 ? 105 : 160; note(f, 0.16, 'sine', 0.2 * v, i * 0.24, bus, f * 0.6); bruit(0.05, 900, 1, 'bandpass', 0.07 * v, 0.003, bus, i * 0.24); if (i % 4 === 2) bruit(0.04, 1800, 2, 'bandpass', 0.06 * v, 0.003, bus, i * 0.24 + 0.12); } },
+    fete: (v) => { [523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 784].forEach((f, i) => { note(f, 0.3, 'triangle', 0.07 * v, i * 0.26); if (i % 2 === 0) note(f / 4, 0.25, 'sine', 0.1 * v, i * 0.26); }); },
+    coup: (v) => { bruit(0.09, 260, 1.4, 'lowpass', 0.45 * v); note(110, 0.09, 'sine', 0.2 * v, 0, bus, 60); },
+    ploc: (v) => { bruit(0.12, 1400, 1.2, 'bandpass', 0.16 * v); note(700, 0.08, 'sine', 0.07 * v, 0, bus, 260); },
+    voixciel: () => { [392, 588, 784].forEach((f, i) => note(f, 1.6, 'sine', 0.05, i * 0.07)); bruit(1.4, 1800, 0.7, 'bandpass', 0.05, 0.5); },
     clic: () => { note(1200, 0.04, 'sine', 0.05); }
   };
   const ATTENTE = { hache: 0.12, pioche: 0.1, marteau: 0.09, enclume: 0.2, epee: 0.08, arc: 0.1, grogne: 0.6, naissance: 0.5, fini: 0.4, chute: 0.3 };
@@ -92,6 +98,39 @@
     if ((dernier.get(nom) || 0) > maintenant - att) return;
     dernier.set(nom, maintenant);
     try { SONS[nom](v); } catch (e) { }
+  }
+
+  // --- les voix : un babil inventé, propre à chacun (âge, sexe, peuple), qui suit la longueur de la phrase ---
+  let voixJusque = [0, 0, 0];
+  const VOYELLES = [[700, 1200], [400, 2000], [300, 2300], [500, 900], [350, 750], [450, 1500]];
+  function voix(h, txt, ton = 'dit') {
+    if (!ac || !actif || !h || Jeu.vitesse > 3 || ton === 'pense') return;
+    const v = volumeA(h.x, h.y) * clamp((Rendu.cam.z - 26) / 34, 0, 1);
+    if (v < 0.08) return;
+    const t0 = ac.currentTime + 0.02, p = voixJusque.findIndex(t => t < t0);
+    if (p < 0) return; // trois voix à la fois au plus
+    const R = RACES[h.race], a = age(h), enfant = a < R.adulte;
+    let base = enfant ? 330 - 90 * clamp(a / R.adulte, 0, 1) : h.sexe === 'f' ? 205 : 122;
+    base *= { nain: 0.86, orque: 0.74, sylvain: 1.08, humain: 1 }[h.race] * (0.9 + (h.id * 37 % 21) / 100) * (a >= R.vieux ? 0.94 : 1);
+    const chant = ton === 'chante', mots = txt.replace(/[^\p{L} ]/gu, '').split(' ').filter(Boolean);
+    let t = t0, n = 0;
+    const vol = v * (ton === 'crie' ? 0.17 : ton === 'murmure' ? 0.05 : 0.1), vite = ton === 'crie' ? 0.85 : ton === 'prie' ? 1.35 : 1;
+    const gamme = [1, 1.125, 1.25, 1.5, 1.667, 2];
+    for (const m of mots) {
+      const syl = Math.max(1, Math.round(m.length / 3));
+      for (let s = 0; s < syl && n < 17; s++, n++) {
+        const d = (chant ? 0.24 : 0.075 + Math.random() * 0.035) * vite;
+        const f = base * (chant ? gamme[Math.floor(Math.random() * 6)] * 1.5 : (ton === 'crie' ? 1.3 : 1) * (1 + Math.sin(n * 1.7 + h.id) * 0.1 + (/\?$/.test(txt.trim()) && n > 5 ? 0.16 : 0)));
+        const o = ac.createOscillator(); o.type = chant ? 'triangle' : 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (0.95 + Math.random() * 0.1), t + d);
+        const [f1, f2] = VOYELLES[(m.charCodeAt(s % m.length) + h.id) % 6], g = ac.createGain();
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.014); g.gain.setValueAtTime(vol * 0.8, t + d * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + d);
+        for (const [ff, q, vf] of [[f1 * (enfant ? 1.25 : 1), 6, 1], [f2 * (enfant ? 1.2 : 1), 8, 0.6]]) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = ff; b.Q.value = q; const gv = ac.createGain(); gv.gain.value = vf * 2.2; o.connect(b); b.connect(gv); gv.connect(g); }
+        g.connect(bus); o.start(t); o.stop(t + d + 0.02);
+        t += d * 0.96;
+      }
+      t += (chant ? 0.03 : 0.03) * vite;
+    }
+    voixJusque[p] = t + 0.1;
   }
 
   // --- ambiance : vent, vagues, oiseaux le jour, grillons la nuit ---
@@ -140,6 +179,7 @@
   }
 
   Son.jouer = jouer;
+  Son.voix = (h, txt, ton) => { try { voix(h, txt, ton); } catch (e) { Son.erreur = e; } };
   Son.demarrer = demarrer;
   Son.majAmbiance = majAmbiance;
   Son.basculer = () => { actif = !actif; if (maitre) maitre.gain.value = actif ? 0.8 : 0; return actif; };

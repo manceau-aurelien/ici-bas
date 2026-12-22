@@ -13,7 +13,7 @@ const Jeu = (() => {
     if (v === 0 && vitesse === 0) v = vitesseAvantPause || 1;
     if (v !== 0) vitesseAvantPause = v;
     vitesse = v;
-    Rendu.vitesse = Math.max(1, v);
+    Rendu.vitesse = Math.max(1, v); Vie.vitesse(v);
   }
 
   // --- démarrage ---
@@ -47,6 +47,9 @@ const Jeu = (() => {
     requestAnimationFrame(boucle);
   }
 
+  // le monde change : on oublie les bulles et les scènes de l'ancien
+  function oublierScenes() { Vie.vider(); Scenes.actives.length = 0; for (const k in Scenes.attentes) Scenes.attentes[k].length = 0; }
+
   function afficherChargement(oui) { document.getElementById('chargement').classList.toggle('cache', !oui); }
 
   function centrerSurVillage(z) {
@@ -65,6 +68,7 @@ const Jeu = (() => {
     let graine = g ? (isNaN(+g) ? [...g].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) : +g) : Math.floor(Math.random() * 1e9);
     afficherChargement(true);
     await new Promise(r => setTimeout(r, 30));
+    oublierScenes();
     creerMonde({ graine, forme, peuples });
     Rendu.nouveauMonde();
     Terrain.toutDessiner();
@@ -76,7 +80,7 @@ const Jeu = (() => {
     entrerEnJeu();
     noter(peuples ? 'Le monde est né. Quatre tribus s\'éveillent, chacune sur sa terre.' : 'Le monde est né, vide et silencieux. À toi d\'y faire naître la vie.', { type: 'divin', imp: 1 });
     if (!peuples) { Interface.choisirPouvoir('humain'); Interface.message('Choisis un peuple puis clique sur la terre pour y faire naître une tribu.', 7000); }
-    else Interface.message('Clique sur un habitant pour lire sa vie · ⭐ pour le suivre de près\nMolette : zoom · clic droit ou glisser : se déplacer · ⏩ : faire défiler les années', 9000);
+    else Interface.message('Approche-toi (molette) : tu les entendras parler, et les maisons s\'ouvriront le soir.\nClique sur quelqu\'un pour lire sa vie et lui parler · 🎬 Flâner : la caméra te montre ce qui se passe', 12000);
     await Sauvegarde.enregistrer('auto').catch(() => { });
   }
 
@@ -88,6 +92,7 @@ const Jeu = (() => {
     apresChargement();
   }
   function apresChargement() {
+    oublierScenes();
     Rendu.nouveauMonde();
     Terrain.toutDessiner();
     const cam = Rendu.cam;
@@ -149,6 +154,7 @@ const Jeu = (() => {
         Rendu.cam.x += Math.sin(maintenant / 9000) * dt * 0.35; Rendu.cam.y += Math.cos(maintenant / 11000) * dt * 0.2;
       }
       actionContinue(dt);
+      Vie.maj(dt); if (enJeu) Vie.majFlanerie(dt);
     } catch (e) { signaler('pouvoir', e); }
     try { Rendu.image(dt, vitesse ? clamp(acc / TICK, 0, 1) : 1); } catch (e) { signaler('dessin', e); Rendu.reparer(); }
     try { Interface.maj(dt); } catch (e) { signaler('interface', e); }
@@ -161,6 +167,7 @@ const Jeu = (() => {
     ecran.addEventListener('contextmenu', e => e.preventDefault());
     ecran.addEventListener('wheel', e => {
       e.preventDefault();
+      if (Vie.flane.actif) Interface.flaner(false);
       const cam = Rendu.cam;
       const [wx, wy] = Rendu.versMonde(e.clientX, e.clientY);
       cam.ancre = { sx: e.clientX, sy: e.clientY, wx, wy };
@@ -169,6 +176,8 @@ const Jeu = (() => {
     }, { passive: false });
     ecran.addEventListener('pointerdown', e => {
       if (!enJeu) return;
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      if (Vie.flane.actif) { Interface.flaner(false); return; } // un clic : on reprend la main
       ecran.setPointerCapture(e.pointerId);
       souris.bas = true; souris.bouton = e.button; souris.glisse = false; souris.x = e.clientX; souris.y = e.clientY;
       souris.depart = { x: e.clientX, y: e.clientY };
@@ -178,6 +187,11 @@ const Jeu = (() => {
       const cible = Rendu.trouverSous(e.clientX, e.clientY);
       const [wx, wy] = Rendu.versMonde(e.clientX, e.clientY);
       if (p === 'inspecter') return; // décidé au relâcher (clic ou glisser)
+      if (p === 'parler') {
+        if (cible && cible.type === 'hab') { Interface.ouvrir({ type: 'hab', id: cible.o.id }, false); Rendu.cam.suivre = cible.o.id; if (Rendu.cam.zc < 88) Rendu.cam.zc = 100; setTimeout(() => Interface.parlerFiche(), 30); Son.jouer('clic'); }
+        else souris.panoramique = true;
+        return;
+      }
       if (p === 'main') { if (!Pouvoirs.attraper(cible)) souris.panoramique = true; return; }
       if (p === 'favori') {
         if (cible && cible.type === 'hab') {
@@ -218,21 +232,24 @@ const Jeu = (() => {
     };
     ecran.addEventListener('pointerup', relacher);
     ecran.addEventListener('pointercancel', relacher);
-    ecran.addEventListener('pointerleave', () => { Interface.infobulle(null); Rendu.survol = 0; Rendu.pinceau = null; });
+    ecran.addEventListener('pointerleave', () => { Interface.infobulle(null); Rendu.survol = 0; Rendu.survoleBat = 0; Rendu.pinceau = null; });
   }
 
   function majSurvol() {
     const p = Pouvoirs.def(Pouvoirs.actif);
     const [wx, wy] = Rendu.versMonde(souris.x, souris.y);
+    if (Vie.flane.actif) return;
+    Rendu.regard = { x: wx, y: wy, t: 3 }; // ils te suivent des yeux
     Rendu.pinceau = p && p.pinceau ? { x: wx, y: wy, r: Pouvoirs.rayon, coul: p.cat === 'calamites' ? 'rgba(255,140,120,0.9)' : p.cat === 'bienfaits' ? 'rgba(255,230,140,0.9)' : 'rgba(255,255,255,0.85)' } : null;
     ecran.style.cursor = Pouvoirs.actif === 'inspecter' ? (souris.bas && souris.glisse ? 'grabbing' : 'default') : Pouvoirs.actif === 'main' ? (Pouvoirs.tenu ? 'grabbing' : 'grab') : 'crosshair';
     if (souris.bas && souris.glisse) { Interface.infobulle(null); return; }
     const c = Rendu.trouverSous(souris.x, souris.y);
     Rendu.survol = c && (c.type === 'hab' || c.type === 'ani') ? c.o.id : 0;
+    Rendu.survoleBat = c && c.type === 'bat' ? c.o.id : c && c.type === 'hab' && c.o.dedans ? c.o.dedans : 0;
     if (c && c.type === 'hab') {
       const h = c.o;
       Interface.infobulle(`<b>${Interface.echapper(h.prenom + ' ' + h.nom)}</b>${G.favoris.has(h.id) ? ' ⭐' : ''}<br>${Math.floor(age(h))} ans · ${nomMetier(h)}<br><i>${Interface.echapper(h.act || '')}</i>`, souris.x, souris.y);
-    } else if (c && c.type === 'ani') Interface.infobulle(`<b>${ESPECES_ANI[c.o.esp].nom}</b>`, souris.x, souris.y);
+    } else if (c && c.type === 'ani') Interface.infobulle(c.o.nom ? `<b>${Interface.echapper(c.o.nom)}</b><br>${ESPECES_ANI[c.o.esp].nom.toLowerCase()} ${de_(Interface.echapper(c.o.maitreNom || '?'))}` : `<b>${ESPECES_ANI[c.o.esp].nom}</b>`, souris.x, souris.y);
     else if (c && c.type === 'bat') { const v = G.vils.get(c.o.vil); Interface.infobulle(`<b>${nomBatiment(c.o)}</b>${v ? '<br>' + Interface.echapper(v.nom) : ''}${c.o.prog < 1 ? '<br>🚧 en chantier' : ''}`, souris.x, souris.y); }
     else if (c && c.type === 'vil') Interface.infobulle(`<b>${Interface.echapper(c.o.nom)}</b><br>${c.o.membres.size} habitants`, souris.x, souris.y);
     else {
@@ -267,12 +284,16 @@ const Jeu = (() => {
   function brancherClavier() {
     const touches = new Set();
     window.addEventListener('keydown', e => {
-      if (e.target.tagName === 'INPUT') return;
+      if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
       if (!enJeu) return;
       const k = e.key.toLowerCase();
       touches.add(k);
       if (k === ' ') { e.preventDefault(); regler(vitesse === 0 ? vitesseAvantPause : 0); }
       else if (k === '1') regler(1); else if (k === '2') regler(3); else if (k === '3') regler(10); else if (k === '4') regler(30);
+      else if (k === 'escape' && Vie.flane.actif) Interface.flaner(false);
+      else if (k === 'v') Interface.flaner(!Vie.flane.actif);
+      else if (k === 'p') Interface.basculerFenetre('prieres');
+      else if ((k === 'enter' || k === 't') && Interface.fiche && Interface.fiche.type === 'hab') { e.preventDefault(); Interface.parlerFiche(); }
       else if (k === 'escape') { Interface.choisirPouvoir('inspecter'); Interface.fermerFiche(); Interface.fermerFenetre(); Rendu.cam.suivre = 0; }
       else if (k === '+' || k === '=') Rendu.cam.zc *= 1.25;
       else if (k === '-') Rendu.cam.zc /= 1.25;
@@ -291,7 +312,7 @@ const Jeu = (() => {
       if (touches.has('arrowright') || touches.has('d')) dx += v;
       if (touches.has('arrowup') || touches.has('z') || touches.has('w')) dy -= v;
       if (touches.has('arrowdown') || touches.has('s')) dy += v;
-      if (dx || dy) { cam.x += dx; cam.y += dy; cam.suivre = 0; cam.ancre = null; }
+      if (dx || dy) { if (Vie.flane.actif) Interface.flaner(false); cam.x += dx; cam.y += dy; cam.suivre = 0; cam.ancre = null; }
     }, 16);
   }
 
@@ -301,18 +322,19 @@ const Jeu = (() => {
     try {
       const o = JSON.parse(localStorage.getItem(CLE) || '{}');
       for (const k of ['noms', 'frontieres', 'bulles']) if (k in o) Rendu.opts[k] = o[k];
+      for (const k of ['paroles', 'interieurs']) if (k in o) Vie.reg[k] = o[k];
       if (o.son === false && Son.actif) Son.basculer();
       if (o.musique === false && Son.musique) Son.basculerMusique();
     } catch (e) { }
   }
   function memoriserOptions() {
-    try { localStorage.setItem(CLE, JSON.stringify({ noms: Rendu.opts.noms, frontieres: Rendu.opts.frontieres, bulles: Rendu.opts.bulles, son: Son.actif, musique: Son.musique })); } catch (e) { }
+    try { localStorage.setItem(CLE, JSON.stringify({ noms: Rendu.opts.noms, frontieres: Rendu.opts.frontieres, bulles: Rendu.opts.bulles, paroles: Vie.reg.paroles, interieurs: Vie.reg.interieurs, son: Son.actif, musique: Son.musique })); } catch (e) { }
   }
 
   window.addEventListener('visibilitychange', () => { if (document.hidden) sauverAuto(); });
   window.addEventListener('pagehide', sauverAuto);
 
-  return { demarrer, regler, get vitesse() { return vitesse; }, chargerMonde, versAccueil, memoriserOptions, get enJeu() { return enJeu; } };
+  return { demarrer, regler, get vitesse() { return vitesse; }, chargerMonde, versAccueil, memoriserOptions, _entrer: entrerEnJeu, get enJeu() { return enJeu; } };
 })();
 
 Jeu.demarrer();

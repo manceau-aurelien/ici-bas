@@ -42,7 +42,7 @@ const Sauvegarde = (() => {
   function serialiser(brut) {
     const m = { W: M.W, H: M.H, N: M.N, tailleIle: M.tailleIle };
     for (const k of GRILLES) m[k] = brut ? M[k].slice() : versB64(M[k]);
-    const habs = [...G.habs.values()].map(h => Object.assign({}, h, { tache: null, ch: null, cibleFine: null, dedans: 0, dansBateau: 0, tenu: false, _enFile: false }));
+    const habs = [...G.habs.values()].map(h => Object.assign({}, h, { tache: null, ch: null, cibleFine: null, dedans: 0, dansBateau: 0, tenu: false, _enFile: false, parole: null, geste: null, emo: null, volant: null, _gesteDedans: null }));
     const etat = {
       version: 1, graine: G.graine, W: G.W, H: G.H, temps: G.temps, pas: G.pas, prochainId: G.prochainId, alea: alea.etat ? alea.etat() : 0,
       monde: m,
@@ -57,7 +57,7 @@ const Sauvegarde = (() => {
       feux: [...G.feux.entries()],
       bateaux: [], groupes: [...G.groupes.values()].filter(g => !g.bateau),
       chronique: G.chronique, stats: G.stats, meteo: G.meteo, benedictions: G.benedictions,
-      favoris: [...G.favoris], versionTerritoire: G.versionTerritoire || 0,
+      vie: G.vie, favoris: [...G.favoris], versionTerritoire: G.versionTerritoire || 0,
       camera: { x: Rendu.cam.x, y: Rendu.cam.y, z: Rendu.cam.zc }
     };
     // les passagers d'un bateau reviennent à terre
@@ -88,6 +88,8 @@ const Sauvegarde = (() => {
     G.favoris = new Set(e.favoris || []);
     G.versionTerritoire = (e.versionTerritoire || 0) + 1;
     G.camera = e.camera;
+    G.vie = Object.assign(nouvelleVie(), e.vie || {}); // un monde d'avant cette version n'a pas encore d'âmes : on les lui donne
+    Ame.completer();
     // on reloge ceux qui logeaient dans un bâtiment disparu
     for (const h of G.habs.values()) { if (h.maison && !G.bats.has(h.maison)) h.maison = 0; h.px = h.x; h.py = h.y; h._enFile = false; h.ch = null; }
     for (const a of G.anis.values()) { a.px = a.x; a.py = a.y; }

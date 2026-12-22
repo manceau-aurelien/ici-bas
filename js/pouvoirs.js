@@ -12,6 +12,7 @@ const CATEGORIES = [
 
 const POUVOIRS = [
   { id: 'inspecter', cat: 'divin', nom: 'Observer', ic: '🔍', desc: 'Clique sur un habitant, un animal, un bâtiment ou un village pour tout savoir de lui.' },
+  { id: 'parler', cat: 'divin', nom: 'Parler', ic: '💬', desc: 'Clique sur un habitant et parle-lui : il te répondra. Il t\'obéira peut-être.' },
   { id: 'main', cat: 'divin', nom: 'Main divine', ic: '✋', desc: 'Attrape un habitant ou un animal et dépose-le ailleurs.' },
   { id: 'favori', cat: 'divin', nom: 'Favori', ic: '⭐', desc: 'Marque un habitant : tu seras prévenu de ce qui lui arrive.' },
 
@@ -63,6 +64,8 @@ const Pouvoirs = (() => {
   function appliquer(wx, wy, dt, debut, cible) {
     const p = def(actif);
     const i = caseDe(wx, wy);
+    // ceux qui te voient faire n'oublient pas
+    if (['elever', 'creuser', 'montagne', 'aplanir', 'foret', 'prairie', 'guerir', 'incendie', 'discorde', 'pluie', 'foudre'].includes(actif)) Ciel.acte(actif, wx, wy, rayon + (actif === 'foudre' ? 3 : 0));
     switch (actif) {
       case 'elever': modifierTerrain(wx, wy, rayon, (j, w) => { M.alt[j] += 0.42 * w * dt; if (M.alt[j] > 0.62) M.alt[j] -= 0.3 * w * dt; }); break;
       case 'creuser': modifierTerrain(wx, wy, rayon, (j, w) => { M.alt[j] -= 0.42 * w * dt; }); break;
@@ -128,6 +131,7 @@ const Pouvoirs = (() => {
         for (const h of G.habs.values()) if (dist2(h.x, h.y, wx, wy) < (rayon + 2) ** 2) { h.humeur = Math.min(100, h.humeur + 30); bulle(h, '✨', 2); }
         Son.jouer('benir', wx, wy);
         noter('Une lumière dorée descend du ciel et bénit la terre.', { type: 'divin', x: wx, y: wy });
+        Effets.rayon(wx, wy); Ciel.acte('benir', wx, wy, rayon + 2);
         break;
       }
       case 'abondance': {
@@ -139,6 +143,7 @@ const Pouvoirs = (() => {
         Effets.ajouter('etoiles', v.x, v.y, { n: 30, r: 2 });
         Son.jouer('benir', v.x, v.y);
         noter(`Les greniers de ${v.nom} débordent soudain de vivres.`, { type: 'divin', x: v.x, y: v.y });
+        Ciel.acte('abondance', v.x, v.y, v.rayon, { nom: v.nom }); Ciel.majPrieres();
         break;
       }
       case 'guerir': {
@@ -162,6 +167,7 @@ const Pouvoirs = (() => {
         noter(`${nomComplet(h)} a été choisi${accordE(h)} par les dieux : ${ilElle(h)} sera désormais « ${h.titre} ».`, { type: 'divin', x: h.x, y: h.y, qui: [h.id], imp: 1 });
         Effets.ajouter('etoiles', h.x, h.y - 0.4, { n: 30, r: 0.6 });
         Son.jouer('benir', h.x, h.y);
+        Effets.rayon(h.x, h.y); Ciel.acte('heros', h.x, h.y, 4, { qui: h }); Ame.verifierReve(h);
         break;
       }
       case 'concorde': {
@@ -171,6 +177,7 @@ const Pouvoirs = (() => {
         if (!r.guerres.length) { for (const id in r.relations) r.relations[id] = Math.min(100, r.relations[id] + 30); Interface.message(`${LeR(r)} est en paix ; ses voisins l'apprécient davantage.`); break; }
         for (const id of r.guerres.slice()) { const o = G.roys.get(id); if (o) faireLaPaix(r, o); }
         Effets.ajouter('etoiles', wx, wy, { n: 30, r: 3 });
+        Ciel.acte('concorde', wx, wy, 8); Ciel.majPrieres();
         break;
       }
       case 'foudre': {
@@ -207,6 +214,7 @@ const Pouvoirs = (() => {
         for (const h of G.habs.values()) if (dist2(h.x, h.y, wx, wy) < 4 && !h.malade) { h.malade = JOUR * hasard(1.5, 3); ajouterBio(h, 'Est tombé' + accordE(h) + ' malade.'); n++; }
         if (!n) { Interface.message('Personne n\'a été touché : vise un groupe d\'habitants.'); break; }
         noter(`Une étrange maladie frappe ${n} habitant${n > 1 ? 's' : ''}.`, { type: 'catastrophe', x: wx, y: wy, imp: 1 });
+        Ciel.acte('peste', wx, wy, 3);
         break;
       }
       case 'discorde': {
@@ -246,6 +254,7 @@ const Pouvoirs = (() => {
     for (const h of G.habs.values()) if (dist2(h.x, h.y, wx, wy) < r * r && !h.dedans) { bulle(h, '😱', 2); if (chance(0.1)) blesser(h, 12, null); }
     modifierTerrain(wx, wy, r, (j, w) => { if (M.alt[j] > 0.05) M.alt[j] += (Math.random() - 0.5) * 0.08 * w; });
     for (let k = 0; k < 4; k++) { const j = caseAuHasardAutour(wx, wy, r, c => M.type[c] >= TY.HERBE && M.type[c] <= TY.MONT && caseLibre(c), 6); if (j >= 0) creerRocher(j, 'pierre', hasardEntier(6, 12)); }
+    Ciel.acte('seisme', wx, wy, r);
     noter(`La terre a tremblé${abimes ? ' : ' + accord(abimes, 'bâtiment touché', 'bâtiments touchés') : ''}.`, { type: 'catastrophe', x: wx, y: wy, imp: 1 });
   }
 
@@ -274,6 +283,7 @@ const Pouvoirs = (() => {
     modifierTerrain(wx, wy, 3.2, (j, w, d) => { M.alt[j] -= 0.32 * w * w; });
     for (let k = 0; k < 14; k++) { const a = alea() * 6.28, r = hasard(2, 5); const j = caseDe(wx + Math.cos(a) * r, wy + Math.sin(a) * r); if (j >= 0 && M.alt[j] >= 0) allumerFeu(j, 1); }
     for (let k = 0; k < 3; k++) { const j = caseAuHasardAutour(wx, wy, 4, c => M.type[c] >= TY.SABLE && M.type[c] <= TY.MONT && caseLibre(c), 6); if (j >= 0) creerRocher(j, chance(0.4) ? 'fer' : chance(0.2) ? 'or' : 'pierre', hasardEntier(10, 25)); }
+    Ciel.acte('meteore', wx, wy, 9);
     noter(`Un météore s'est écrasé${morts ? ', emportant ' + accord(morts, 'vie', 'vies') : ''}.`, { type: 'catastrophe', x: wx, y: wy, imp: 1 });
   }
 
@@ -304,7 +314,11 @@ const Pouvoirs = (() => {
     const i = caseDe(u.x, u.y);
     if (u.race) {
       bulle(u, i >= 0 && M.alt[i] < 0 ? '😱' : '😵', 2);
-      if (i >= 0 && marchable(i)) ajouterBio(u, 'A été soulevé' + accordE(u) + ' par une main géante venue du ciel.');
+      if (i >= 0 && marchable(i)) {
+        ajouterBio(u, 'A été soulevé' + accordE(u) + ' par une main géante venue du ciel.');
+        Ciel.acte('main', u.x, u.y, 5, { qui: u, seul: true });
+        if (u.ame && !estBebe(u)) { Ame.souvenir(u, 'miracle', 'J\'ai volé dans une main grande comme une maison. J\'ai vu nos toits, tout petits.', 9); Ame.dire(u, choisir(['J\'AI VOLÉ !', 'Encore !', 'Plus jamais ça.', 'Ma maison est toute petite, de là-haut.', 'Quelqu\'un a vu ? QUELQU\'UN A VU ?']), { ton: 'crie' }); if (aTrait(u, 'curieux') || estEnfant(u)) Ame.emouvoir(u, 'joie', 7); }
+      }
     }
     Effets.ajouter('poussiere', u.x, u.y, { n: 5, r: 0.2 });
   }

@@ -34,7 +34,8 @@ function nouvelEtat(W, H, graine) {
     meteo: { pluie: 0, pluieVoulue: 0, prochainChangement: 40, vent: 0.3 },
     benedictions: [],       // zones bénies temporaires
     favoris: new Set(),
-    camera: null
+    camera: null,
+    vie: typeof nouvelleVie === 'function' ? nouvelleVie() : null // nouvelles, prières, ce qu'on pense de toi (ame.js)
   };
   return G;
 }

@@ -26,15 +26,24 @@ function blesserAnimal(a, deg, auteur) {
   if (a.pv <= 0) {
     a.mort = true;
     G.anis.delete(a.id);
+    perdreCompagnon(a);
     const E = ESPECES_ANI[a.esp];
     Effets.ajouter('poussiere', a.x, a.y, { n: 5, r: 0.2 });
     if (auteur && auteur.race && auteur.tache && E.viande) {
       if (auteur.tache.type === 'chasser') { auteur.tache.carcasse = { x: a.x, y: a.y, viande: E.viande }; auteur.tache.phase = 'depecer'; }
-      else if (E.predateur) { auteur.tues++; if (a.esp === 'ours') { ajouterBio(auteur, 'A terrassé un ours.'); noter(`${nomComplet(auteur)} a terrassé un ours !`, { type: 'exploit', x: a.x, y: a.y, qui: [auteur.id] }); } }
+      else if (E.predateur) { auteur.tues++; if (a.esp === 'ours') { ajouterBio(auteur, 'A terrassé un ours.'); Recits.courir('ours', auteur, null, null, 4); noter(`${nomComplet(auteur)} a terrassé un ours !`, { type: 'exploit', x: a.x, y: a.y, qui: [auteur.id] }); } }
     }
     for (const b of G.anis.values()) if (b.cible === a.id) { b.cible = 0; if (b.etat === 'chasse') { b.etat = 'mange'; b.t = 0; b.x2 = a.x; b.y2 = a.y; } }
   } else if (!ESPECES_ANI[a.esp].predateur && auteur) { a.etat = 'fuite'; a.fuyant = { x: auteur.x, y: auteur.y }; a.t = 0; a.but = null; }
   else if (auteur && ESPECES_ANI[a.esp].predateur) { a.cible = auteur.id; a.etat = 'chasse'; }
+}
+
+function perdreCompagnon(a) {
+  const m = a.maitre && G.habs.get(a.maitre);
+  if (!m || !m.ame || m.ame.compagnon !== a.id) return;
+  m.ame.compagnon = 0; m.deuil = Math.max(m.deuil, JOUR * 0.4);
+  ajouterBio(m, `A perdu ${a.nom}, sa vieille compagnie à quatre pattes.`);
+  Ame.souvenir(m, 'bete', `${a.nom} ne s'est pas réveillé. On dit que ce n'est qu'une bête. On dit n'importe quoi.`, -7);
 }
 
 function majAnimaux(dt) {
@@ -59,7 +68,7 @@ function majAnimal(a, dt, compte) {
   if (a.touche > 0) a.touche -= dt;
   const ageA = ageAns(a.naissance);
   if ((G.pas + a.id) % 240 === 0) {
-    if (ageA > a.esperance && chance(0.4)) { a.mort = true; G.anis.delete(a.id); return; }
+    if (ageA > a.esperance && chance(0.4)) { a.mort = true; G.anis.delete(a.id); perdreCompagnon(a); return; }
     // naissances (printemps et été)
     const terre = Math.max(1, M.N * 0.35);
     if (E.fert && indexSaison() <= 1 && ageA > 1.5 && a.sexe === 'f' && (compte[a.esp] || 0) < terre * E.max && chance(0.35 * E.fert)) {
@@ -79,6 +88,8 @@ function majAnimal(a, dt, compte) {
     return;
   }
   a.nage = false;
+  // une bête apprivoisée suit son maître
+  if (a.maitre && majCompagnon(a, dt)) return;
 
   // les poules restent près de leur maison
   if (E.domestique) {
@@ -97,7 +108,7 @@ function majAnimal(a, dt, compte) {
 
   // danger (proies)
   a.prochainDanger -= dt;
-  if (a.prochainDanger <= 0 && !E.predateur) {
+  if (a.prochainDanger <= 0 && !E.predateur && !(a.calme > G.temps)) {
     a.prochainDanger = 0.6;
     let menace = null;
     Spatial.autour(a.x, a.y, 5, u => {
@@ -143,7 +154,7 @@ function majAnimal(a, dt, compte) {
       Spatial.autour(a.x, a.y, 9, u => {
         if (u === a || u.dedans || u.mort) return;
         let ok = false;
-        if (u.esp) ok = (ESPECES_ANI[u.esp].gibier || u.esp === 'poule') && (!M.terr[caseDe(u.x, u.y)] || a.faim > 0.97);
+        if (u.esp) ok = !u.maitre && !a.maitre && (ESPECES_ANI[u.esp].gibier || u.esp === 'poule') && (!M.terr[caseDe(u.x, u.y)] || a.faim > 0.97);
         else if (u.race) ok = a.esp === 'loup' && estNuit() && !M.terr[caseDe(u.x, u.y)] && a.faim > 0.99 && !estEnfant(u);
         if (!ok) return;
         const d = dist2(u.x, u.y, a.x, a.y);

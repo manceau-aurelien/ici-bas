@@ -126,6 +126,7 @@ function creerHabitant(race, sexe, age, x, y, o = {}) {
   if (h.traits.includes('fragile')) h.esperance *= 0.9;
   h.pv = h.pvMax;
   G.habs.set(h.id, h);
+  Ame.donner(h, parents);
   return h;
 }
 
@@ -156,7 +157,7 @@ function nomMetier(h) {
 }
 function bulle(h, ic, d = 2.4) { h.bulle = { ic, t: d, d }; }
 function rendement(h) {
-  let r = 1;
+  let r = 1.05; // un peu plus vif qu'avant : ils passent davantage de temps à vivre ensemble
   if (aTrait(h, 'travailleur')) r *= 1.3;
   if (aTrait(h, 'paresseux')) r *= 0.75;
   if (aTrait(h, 'habile')) r *= 1.15;
@@ -337,7 +338,8 @@ function majHabitant(h, dt) {
   if (h.tache) executerTache(h, dt);
 }
 const INTERRUPTIBLES = new Set(['couper', 'champ', 'chasser', 'miner', 'construire', 'forger', 'prier', 'patrouiller', 'entrainer', 'flaner',
-  'jouer', 'bavarder', 'discussion', 'contempler', 'explorer', 'repos', 'chercherNourriture', 'pecher', 'ecouter', 'suivreParent', 'chat']);
+  'jouer', 'bavarder', 'discussion', 'contempler', 'explorer', 'repos', 'chercherNourriture', 'pecher', 'ecouter', 'suivreParent', 'chat',
+  'attrouper', 'musique', 'danserAutour', 'neige', 'bonhomme', 'flaques', 'cerfvolant', 'planter', 'apprivoiser', 'offrir', 'prierCiel', 'etoiles', 'emerveille']);
 
 function majHumeur(h) {
   let cible = 60;
@@ -375,6 +377,7 @@ function choisirTache(h) {
   if (v && v.fete > 0 && (hj > 0.74 || hj < 0.1) && !h.garde) { h.tache = { type: 'danser', t: 0, ang: alea() * Math.PI * 2 }; return; }
   // dormir
   const coucher = enfant ? h.coucher - 0.04 : h.coucher;
+  if (v && hj > h.coucher && !h.garde) { const tn = Scenes.tacheDeNuit(h, v, hj); if (tn) { h.tache = tn; return; } }
   if ((hj > coucher || hj < h.reveil) && !(h.garde && v)) { h.tache = { type: 'dormir', t: 0, phase: 'aller' }; return; }
   if (h.garde && v && nuit) { h.tache = { type: 'garde', t: 0 }; return; }
   // feu dans le village
@@ -389,7 +392,7 @@ function choisirTache(h) {
   }
   // deuil
   if (h.deuil > 0 && h.deuilDe && chance(0.5)) {
-    const tombe = [...G.objets.values()].find(o => o.type === 'tombe' && o.hab === h.deuilDe);
+    const tombe = tombeDe(h.deuilDe);
     h.deuilDe = 0;
     if (tombe) { h.tache = { type: 'pleurer', t: 0, tombe: tombe.id }; return; }
   }
@@ -398,6 +401,7 @@ function choisirTache(h) {
   // nomade sans village
   if (h.ratees > 3) { h.ratees = 0; h.tache = { type: 'repos', t: 0, duree: hasard(2, 4), sieste: false }; return; }
   if (!v) {
+    if (!estBebe(h) && chance(0.12) && G.vils.size && trouverRefuge(h)) return;
     if (chance(0.3)) { h.tache = { type: 'chercherNourriture', t: 0, phase: 'chercher', pourSoi: true }; return; }
     h.tache = { type: 'flaner', t: 0 }; return;
   }
@@ -405,8 +409,13 @@ function choisirTache(h) {
   if (vieux && chance(0.65)) {
     h.tache = chance(0.6) ? { type: 'repos', t: 0, duree: hasard(6, 12) } : { type: 'bavarder', t: 0 }; return;
   }
+  // ce qu'on a sur le cœur : prier, poursuivre son rêve, une attention pour quelqu'un
+  const tv = Scenes.tacheDeVie(h, v, hj);
+  if (tv) { h.tache = tv; return; }
+  // de temps en temps, on passe voir ses morts
+  if (chance(0.006)) { const m = Paroles.mortDe(h), tb = m && tombeDe(m.id); if (tb && dist2(tb.x, tb.y, h.x, h.y) < 500) { h.tache = { type: 'pleurer', t: 0, tombe: tb.id }; return; } }
   // un peu de vie sociale
-  const social = aTrait(h, 'bavard') ? 0.22 : aTrait(h, 'solitaire') ? 0.04 : 0.11;
+  const social = (aTrait(h, 'bavard') ? 0.22 : aTrait(h, 'solitaire') ? 0.04 : 0.11) * (v.res.nourriture < v.membres.size * 0.7 ? 0.25 : 1);
   if (chance(social)) { h.tache = { type: 'bavarder', t: 0 }; return; }
   if (aTrait(h, 'reveur') && hj > 0.68 && hj < 0.8 && chance(0.4)) { h.tache = { type: 'contempler', t: 0, phase: 'aller' }; return; }
   if (aTrait(h, 'curieux') && chance(0.04)) { h.tache = { type: 'explorer', t: 0, phase: 'aller' }; return; }
@@ -418,9 +427,16 @@ function choisirTache(h) {
   h.tache = { type: 'flaner', t: 0 };
 }
 
+function tombeDe(id) {
+  for (const o of G.objets.values()) if (o.type === 'tombe' && o.hab === id) return o;
+  return null;
+}
+
 function choisirJeu(h) {
   const a = age(h);
   const v = villageDe(h);
+  const tj = Scenes.jeuDeVie(h, v);
+  if (tj) return tj;
   // les grands enfants donnent un coup de main quand les réserves baissent
   if (v && a > RACES[h.race].adulte * 0.55 && v.res.nourriture < v.membres.size * 3 && chance(0.45)) return { type: 'chercherNourriture', t: 0, phase: 'chercher' };
   if (v && a > 3) {
@@ -546,7 +562,7 @@ const TACHES = {
       h.act = 'cherche un coin pour dormir';
       return reveil;
     }
-    if (t.phase === 'dedans') { h.act = 'dort à la maison'; if (reveil) { sortir(h); return true; } return false; }
+    if (t.phase === 'dedans') { h.act = hj > 0.7 && hj < 0.92 ? 'est chez soi, au chaud' : 'dort à la maison'; if (reveil) { sortir(h); if (chance(0.5)) Ame.geste(h, 'etire', 1.5); return true; } return false; }
     // dehors, à la belle étoile
     h.anim = 'dort'; h.act = 'dort à la belle étoile';
     if (chance(dt * 0.15)) bulle(h, '💤', 2);
@@ -763,7 +779,7 @@ const TACHES = {
     if (t.phase === 'chercher') {
       let proie = null, best = Infinity;
       for (const a of G.anis.values()) {
-        if (!ESPECES_ANI[a.esp].gibier || a.mort) continue;
+        if (!ESPECES_ANI[a.esp].gibier || a.mort || a.maitre) continue;
         const d = dist2(a.x, a.y, c.x, c.y);
         if (d < (c.r + 8) * (c.r + 8) && d < best && M.ile[caseDe(a.x, a.y)] === M.ile[caseDe(h.x, h.y)]) { best = d; proie = a; }
       }
@@ -1378,12 +1394,15 @@ function feuProche(v) {
 
 // --- Discussions, amours, familles ---
 function finDiscussion(h, a) {
-  if (estEnfant(h) || estEnfant(a)) return;
+  // chaque conversation rapproche ou éloigne un peu
+  const lien = 3.5 + Ame.entente(h, a) * 0.28;
+  Ame.attacher(h, a, lien); Ame.attacher(a, h, lien);
+  if (estEnfant(h) || estEnfant(a)) return '';
   const libres = !h.conjoint && !a.conjoint && h.race === a.race && h.sexe !== a.sexe && !estVieux(h) && !estVieux(a)
     && !(h.pere && (h.pere === a.pere)) && !(h.mere && h.mere === a.mere) && h.pere !== a.id && h.mere !== a.id && a.pere !== h.id && a.mere !== h.id
     && Math.abs(age(h) - age(a)) < RACES[h.race].adulte * 1.2;
   if (libres) {
-    const gain = 0.45 * (aTrait(h, 'romantique') ? 1.6 : 1) * (aTrait(a, 'romantique') ? 1.4 : 1) * (aTrait(h, 'grincheux') ? 0.6 : 1);
+    const gain = 0.45 * (aTrait(h, 'romantique') ? 1.6 : 1) * (aTrait(a, 'romantique') ? 1.4 : 1) * (aTrait(h, 'grincheux') ? 0.6 : 1) * clamp(1.05 + Ame.entente(h, a) / 45, 0.65, 1.5);
     for (const [x, y] of [[h, a], [a, h]]) {
       if (!x.amour || x.amour.id !== y.id) {
         const autre = x.amour && G.habs.get(x.amour.id);
@@ -1392,14 +1411,10 @@ function finDiscussion(h, a) {
       }
       x.amour.v += gain * hasard(0.6, 1.4);
     }
-    if (h.amour && a.amour && h.amour.id === a.id && a.amour.id === h.id && h.amour.v >= 1 && a.amour.v >= 1) marier(h, a);
+    if (h.amour && a.amour && h.amour.id === a.id && a.amour.id === h.id && h.amour.v >= 1 && a.amour.v >= 1) return 'demande';
     else if (h.amour && h.amour.id === a.id && h.amour.v > 0.5) { bulle(h, '❤️', 2); }
   }
-  // dispute entre bagarreurs
-  if ((aTrait(h, 'bagarreur') || aTrait(a, 'bagarreur')) && chance(0.12) && h.vil === a.vil) {
-    bulle(h, '😠'); bulle(a, '💢');
-    ajouterBio(h, 'S\'est disputé' + accordE(h) + ' avec ' + nomComplet(a) + '.');
-  }
+  return '';
 }
 
 function marier(a, b) {
@@ -1413,6 +1428,8 @@ function marier(a, b) {
   Effets.ajouter('coeurs', (a.x + b.x) / 2, (a.y + b.y) / 2 - 0.5, { n: 10 });
   Son.jouer('mariage', a.x, a.y);
   a.humeur = Math.min(100, a.humeur + 20); b.humeur = Math.min(100, b.humeur + 20);
+  for (const [x, y] of [[a, b], [b, a]]) { Ame.attacher(x, y, 45); Ame.souvenir(x, 'mariage', `J'ai épousé ${y.prenom}.`, 9, { qui: y.id }); Ame.emouvoir(x, 'amour', 12); Ame.verifierReve(x); }
+  if (v) Scenes.prevoir('noces', { a: a.id, b: b.id, v: v.id });
   // la femme prend souvent le nom du mari chez les humains et les nains ; les Sylvains gardent le leur
   if ((a.race === 'humain' || a.race === 'nain') && chance(0.7)) { const f = a.sexe === 'f' ? a : b, m = a.sexe === 'f' ? b : a; f.nomJeuneFille = f.nom; f.nom = m.nom; }
   // emménager ensemble
@@ -1451,7 +1468,7 @@ function essayerEnfant(h) {
   if (!b || (b.habitants.length >= capacite(b) && (!v || v.placesLibres <= 0))) return;
   const nbVivants = mere.enfants.filter(id => G.habs.has(id)).length;
   if (nbVivants >= (mere.race === 'orque' ? 7 : 5)) return;
-  let p = 0.5 * R.fert * (0.6 + mere.humeur / 160);
+  let p = 0.63 * R.fert * (0.6 + mere.humeur / 160);
   if (v && v.res.nourriture < v.membres.size * 1.2) p *= 0.35;
   if (benedictionEn(caseDe(mere.x, mere.y)) > 1) p *= 2.5;
   if (G.bonusFertilite && G.bonusFertilite > G.temps) p *= 2;
@@ -1466,14 +1483,25 @@ function naissance(mere, pere, maison) {
   for (const id of mere.enfants.concat(pere.enfants)) { const e = G.habs.get(id) || G.morts.get(id); if (e) eviter.add(e.prenom); }
   const vm = villageDe(mere);
   if (vm) for (const id of vm.membres) { const u = G.habs.get(id); if (u && u.nom === nom) eviter.add(u.prenom); }
-  const bebe = creerHabitant(mere.race, sexe, 0, mere.x, mere.y, { nom, pere: pere.id, mere: mere.id, parents: [mere, pere], eviter });
+  // parfois, l'enfant porte le prénom de quelqu'un qu'on a aimé et perdu
+  let memoire = null;
+  if (chance(0.35)) for (const id of [mere.mere, mere.pere, pere.mere, pere.pere, mere.ame.dernierDeuil, pere.ame.dernierDeuil, ...mere.enfants]) { const d = G.morts.get(id); if (d && d.sexe === sexe && d.race === mere.race && ![...(vm ? vm.membres : [])].some(k => { const u = G.habs.get(k); return u && u.prenom === d.prenom; })) { memoire = d; break; } }
+  const bebe = creerHabitant(mere.race, sexe, 0, mere.x, mere.y, { nom, prenom: memoire ? memoire.prenom : '', pere: pere.id, mere: mere.id, parents: [mere, pere], eviter });
+  if (memoire) {
+    bebe.nomDe = memoire.id;
+    bebe.nomLien = [mere.mere, mere.pere, pere.mere, pere.pere].includes(memoire.id) ? (sexe === 'f' ? 'sa grand-mère' : 'son grand-père') : mere.enfants.includes(memoire.id) || pere.enfants.includes(memoire.id) ? (sexe === 'f' ? 'sa sœur' : 'son frère') : (sexe === 'f' ? 'une amie qu\'on n\'oublie pas' : 'un ami qu\'on n\'oublie pas');
+  }
   mere.enfants.push(bebe.id); pere.enfants.push(bebe.id);
   const v = villageDe(mere);
   if (v) rejoindreVillage(bebe, v);
   if (maison) { bebe.maison = maison.id; maison.habitants.push(bebe.id); bebe.dedans = mere.dedans; }
-  ajouterBio(bebe, `Né${sexe === 'f' ? 'e' : ''}${v ? ' à ' + v.nom : ''}, enfant de ${mere.prenom} et ${pere.prenom}.`);
+  ajouterBio(bebe, `Né${sexe === 'f' ? 'e' : ''}${v ? ' à ' + v.nom : ''}, enfant ${de_(mere.prenom)} et ${de_(pere.prenom)}.`);
+  if (memoire) ajouterBio(bebe, `Porte le prénom ${de_(nomComplet(memoire))}, ${bebe.nomLien}.`);
+  for (const p of [mere, pere]) { Ame.souvenir(p, 'enfant', `${bebe.prenom} est né${accordE(bebe)}. ${choisir(['Je n\'ai pas dormi. Je n\'avais pas envie.', 'J\'ai compté ses doigts. Trois fois.', 'Il pesait moins qu\'un pain.', 'J\'ai eu peur de lui faire mal en respirant.']).replace(/^Il/, bebe.sexe === 'f' ? 'Elle' : 'Il')}`, 9, { qui: bebe.id }); Ame.emouvoir(p, 'amour', 10); }
+  Ame.dire(mere, memoire ? `${bebe.prenom}. Comme ${bebe.nomLien}.` : choisir([`Bonjour, ${bebe.prenom}.`, `${bebe.sexe === 'f' ? 'Une fille' : 'Un garçon'} ! ${bebe.prenom} !`, `On t'attendait, ${bebe.prenom}.`]));
+  if (v && (memoire || G.favoris.has(mere.id) || chance(0.6))) Scenes.prevoir('bebes', { id: bebe.id, v: v.id });
   ajouterBio(mere, `A donné naissance à ${bebe.prenom}.`);
-  ajouterBio(pere, `Est devenu père de ${bebe.prenom}.`);
+  ajouterBio(pere, `Est devenu père ${de_(bebe.prenom)}.`);
   G.stats.naissances++;
   if (v) v.naissances = (v.naissances || 0) + 1;
   const fav = G.favoris.has(mere.id) || G.favoris.has(pere.id);
@@ -1613,7 +1641,7 @@ function mourir(h, cause, tueur) {
   G.morts.set(h.id, {
     id: h.id, prenom: h.prenom, nom: h.nom, race: h.race, sexe: h.sexe, naissance: h.naissance, deces: G.temps, cause,
     pere: h.pere, mere: h.mere, conjoint: h.conjoint, enfants: h.enfants.slice(), titre: h.titre, app: h.app, vilNom: v ? v.nom : '',
-    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros
+    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0
   });
   if (G.morts.size > 1400) eclaircirMorts();
   ajouterBio(G.morts.get(h.id), `Mort${accordE(h)} ${cause}, à ${ans(a)}.`);
@@ -1622,13 +1650,14 @@ function mourir(h, cause, tueur) {
   if (c) { c.conjoint = 0; c.veuf = h.id; c.deuil = JOUR * 1.2; c.deuilDe = h.id; ajouterBio(c, `A perdu ${h.sexe === 'f' ? 'son épouse' : 'son époux'}, ${h.prenom}.`); bulle(c, '😢', 3); }
   for (const id of h.enfants) { const e = G.habs.get(id); if (e && !estBebe(e)) { e.deuil = JOUR * 0.8; e.deuilDe = h.id; ajouterBio(e, `A perdu ${h.sexe === 'f' ? 'sa mère' : 'son père'}, ${h.prenom}.`); } }
   for (const id of [h.pere, h.mere]) { const p = G.habs.get(id); if (p) { p.deuil = JOUR; p.deuilDe = h.id; ajouterBio(p, `A perdu ${h.sexe === 'f' ? 'sa fille' : 'son fils'}, ${h.prenom}.`); } }
+  peine(h, cause, tueur, a);
   quitterMaison(h);
   if (h.groupe && G.groupes) { const g = G.groupes.get(h.groupe); if (g) { g.membres = g.membres.filter(id => id !== h.id); if (g.chef === h.id) g.chef = g.membres.find(id => { const u = G.habs.get(id); return u && estAdulte(u); }) || 0; if (!g.chef) G.groupes.delete(g.id); } }
   // tombe
   const fav = G.favoris.has(h.id);
   if (v) {
     const p = placeTombe(v);
-    if (p) creerTombe(p.x, p.y, h, v);
+    if (p) { creerTombe(p.x, p.y, h, v); if (a >= 1) Scenes.prevoir('deuils', { id: h.id, v: v.id }); }
     quitterVillage(h);
   } else if (M.alt[caseDe(h.x, h.y)] >= 0) creerTombe(h.x, h.y, h, null);
   const roy = v ? G.roys.get(v.roy) : null;
@@ -1641,6 +1670,34 @@ function mourir(h, cause, tueur) {
   if (souverain) succession(roy, h);
   if (G.anis) for (const an of G.anis.values()) if (an.cible === h.id) an.cible = 0;
   Effets.ajouter('ame', h.x, h.y - 0.4, {});
+}
+
+// Ce que la mort de quelqu'un fait à ceux qui restent
+function peine(h, cause, tueur, a) {
+  const mort = G.morts.get(h.id);
+  if (tueur && tueur.esp && villageDe(h)) Recits.courir('loup', mort, null, null, 3);
+  const famille = new Set([h.conjoint, h.pere, h.mere, ...h.enfants]);
+  const v = villageDe(h);
+  const proches = [...famille].map(id => G.habs.get(id)).filter(u => u && !estBebe(u));
+  if (v) for (const id of v.membres) { const u = G.habs.get(id); if (u && u.ame && !famille.has(id) && u.ame.liens[h.id] && Math.abs(u.ame.liens[h.id].a) >= 45) proches.push(u); }
+  for (const u of proches) {
+    if (!u.ame) continue;
+    const s = Ame.sentiment(u, h), fam = famille.has(u.id);
+    if (!fam && s <= -45) { Ame.souvenir(u, 'deuil', `${h.prenom} est mort${accordE(h)}. On ne s'était pas réconciliés.`, -5, { qui: h.id }); ajouterBio(u, `N'a jamais pu se réconcilier avec ${nomComplet(h)}.`); continue; }
+    const qui = Ame.quiEst(u, mort);
+    u.ame.dernierDeuil = h.id;
+    if (!fam) { u.deuil = Math.max(u.deuil, JOUR * 0.6); u.deuilDe = h.id; ajouterBio(u, `A perdu ${h.sexe === 'f' ? 'son amie' : 'son ami'}, ${h.prenom}.`); }
+    Ame.souvenir(u, 'deuil', `J'ai perdu ${fam ? qui : h.sexe === 'f' ? 'mon amie' : 'mon ami'}, ${h.prenom}.`, -9, { qui: h.id });
+    Ame.emouvoir(u, 'tristesse', 15);
+    // vu mourir : ce qui échappe
+    if (!u.dedans && dist2(u.x, u.y, h.x, h.y) < 60) Ame.dire(u, choisir([`${h.prenom} ? ${h.prenom} !`, `Non. Non, non, non.`, `${h.prenom}, réveille-toi.`]), { ton: 'crie' });
+    // reprendre son rêve, ou vouloir justice
+    const r = h.ame && h.ame.reve;
+    if (tueur && tueur.race && estAdulte(u) && !aTrait(u, 'pacifique') && !aTrait(u, 'sage') && chance(0.4) && u.ame.reve && !u.ame.reve.etat) { u.ame.reve = { type: 'venger', an: annee(), etat: 0, n: 0, cible: tueur.id, nom: h.prenom }; ajouterBio(u, `S'est juré de venger ${h.prenom}.`); }
+    else if (r && !r.etat && r.type !== 'venger' && estEnfant(u) === false && h.enfants.includes(u.id) && chance(0.3) && ['sommet', 'bout', 'foret', 'etoiles', 'musique', 'maison'].includes(r.type)) { u.ame.reve = { type: r.type, an: annee(), etat: 0, n: 0, her: h.prenom, lieu: r.lieu }; ajouterBio(u, `A repris le rêve ${de_(h.prenom)} : ${REVES[r.type].il}.`); }
+  }
+  // un adieu soufflé à quelqu'un, quand la vieillesse vient doucement
+  if (cause === 'de vieillesse') { const q = proches.find(u => dist2(u.x, u.y, h.x, h.y) < 120); if (q) { const mots = choisir(['Je suis un peu fatigué' + accordE(h) + '. C\'est tout.', 'C\'était bien. Toi, surtout.', 'N\'oublie pas de nourrir les poules.', 'Regarde comme il fait beau.', 'Raconte-leur.', h.ame.reve && !h.ame.reve.etat ? `Fais-le pour moi. ${premiereMaj(Ame.texteReve(h, 'il'))}.` : 'J\'ai fait tout ce que je voulais.']); mort.derniers = mots; mort.derniersA = q.prenom; Ame.souvenir(q, 'deuil', `Les derniers mots ${de_(h.prenom)} : « ${mots} »`, -8, { qui: h.id }); } }
 }
 
 function eclaircirMorts() {

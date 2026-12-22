@@ -35,6 +35,7 @@ const Rendu = (() => {
     // effets branchés sur la simulation
     Effets.ajouter = ajouterParticules;
     Effets.secousse = (f) => { cam.secousse = Math.max(cam.secousse, f); };
+    Vie.brancher(ctx);
     Effets.eclair = (x, y) => { eclairs.push({ x, y, t: 0.5, pts: null }); flash = Math.max(flash, 0.7); };
     ecouteursTerrain.push((x0, y0, x1, y1) => Terrain.marquer(x0, y0, x1, y1));
   }
@@ -146,6 +147,8 @@ const Rendu = (() => {
         case 'explosion': p.vie = 0.8; p.s = o.r || 2; break;
         case 'debris': p.vx = hasard(-3, 3); p.vy = hasard(-2, 2); p.vz = hasard(3, 6); p.vie = hasard(0.8, 1.4); p.c = choisir(['#5a4a3a', '#8a7a6a', '#3a3a3a', '#e86a20']); break;
         case 'goutte': p.vie = 0.4; break;
+        case 'boule': p.vie = 0.46; p.vx = (o.tx - x) / 0.45; p.vy = (o.ty - y) / 0.45; p.vz = 1.575; break;
+        case 'souffle': p.vx = o.vx || 0.2; p.vz = 0.12; p.vie = 1.1; p.s = 0.05; break;
       }
       p.max = p.vie;
       particules.push(p);
@@ -158,7 +161,7 @@ const Rendu = (() => {
       p.t += dt; p.vie -= dt;
       if (p.vie <= 0) { particules[i] = particules[particules.length - 1]; particules.pop(); continue; }
       p.x += p.vx * dt; p.y += p.vy * dt;
-      if (['copeaux', 'eclats', 'terre', 'ble', 'etincelles', 'poisson', 'eclaboussure', 'confettis', 'debris'].includes(p.type)) {
+      if (['copeaux', 'eclats', 'terre', 'ble', 'etincelles', 'poisson', 'eclaboussure', 'confettis', 'debris', 'boule'].includes(p.type)) {
         p.z += p.vz * dt; p.vz -= 7 * dt;
         if (p.z < 0) { p.z = 0; p.vz *= -0.3; p.vx *= 0.5; p.vy *= 0.5; if (p.type === 'poisson' && p.t > 0.3) { ajouterParticules('ronds', p.x, p.y); p.vie = 0; } }
         if (p.type === 'confettis') { p.vz = Math.max(p.vz, -1.2); p.vx *= 0.98; }
@@ -178,6 +181,8 @@ const Rendu = (() => {
         case 'confettis': ctx.fillStyle = p.c; ctx.save(); ctx.translate(sx, sy); ctx.rotate(p.t * 8); ctx.fillRect(-z * 0.03, -z * 0.015, z * 0.06, z * 0.03); ctx.restore(); break;
         case 'poussiere': ctx.fillStyle = `rgba(220,210,190,${0.45 * f})`; ctx.beginPath(); ctx.arc(sx, sy, z * p.s * (1.6 - f * 0.6), 0, 7); ctx.fill(); break;
         case 'fumee': ctx.fillStyle = `rgba(200,200,205,${0.35 * Math.min(1, f * 1.5) * Math.min(1, p.t * 3)})`; ctx.beginPath(); ctx.arc(sx, sy, z * p.s * (2.2 - f), 0, 7); ctx.fill(); break;
+        case 'boule': ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(110,130,170,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx, sy, Math.max(2, z * 0.065), 0, 7); ctx.fill(); ctx.stroke(); break;
+        case 'souffle': ctx.fillStyle = `rgba(245,250,255,${0.5 * f})`; ctx.beginPath(); ctx.arc(sx, sy, z * p.s * (2.2 - f * 1.4), 0, 7); ctx.fill(); break;
         case 'etincelles': ctx.fillStyle = `rgba(255,${180 + Math.random() * 60},80,${f})`; ctx.fillRect(sx - 1, sy - 1, Math.max(2, z * 0.03), Math.max(2, z * 0.03)); break;
         case 'poisson': ctx.save(); ctx.translate(sx, sy); ctx.rotate(-p.vz * 0.25 * signe(p.vx)); ctx.fillStyle = '#9ab8c8'; ctx.beginPath(); ctx.ellipse(0, 0, z * 0.1, z * 0.04, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(-z * 0.09, 0); ctx.lineTo(-z * 0.15, -z * 0.04); ctx.lineTo(-z * 0.15, z * 0.04); ctx.fill(); ctx.restore(); break;
         case 'ronds': case 'sillage': { const r = (1 - f) * z * (p.type === 'sillage' ? 0.5 : 0.35) + z * 0.05; ctx.strokeStyle = `rgba(255,255,255,${0.6 * f})`; ctx.lineWidth = Math.max(1, z * 0.02); ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.4, 0, 0, 7); ctx.stroke(); break; }
@@ -341,6 +346,7 @@ const Rendu = (() => {
     const liste = collecter(z); _m('collecter');
     dessinerOmbres(liste, z); _m('dessinerOmbres');
     dessinerObjets(liste, z, t); _m('dessinerObjets');
+    Vie.cerfsVolants(z, t);
     dessinerFeux(z, t); _m('dessinerFeux');
     dessinerProjectiles(z); _m('dessinerProjectiles');
     dessinerMeteores(z, t); _m('dessinerMeteores');
@@ -348,7 +354,9 @@ const Rendu = (() => {
     const lj = lumiereDuJour(); _m('lumiereDuJour');
     dessinerMeteo(z, t, dtReel, lj); _m('dessinerMeteo');
     dessinerNuit(liste, z, t, lj); _m('dessinerNuit');
+    Vie.dessinerInterieurs(liste, z, t, dtReel); _m('interieurs');
     dessinerParticulesLumineuses(z, lj.n); _m('dessinerParticulesLumineuses');
+    Vie.dessinerRayons(z, dtReel);
     dessinerNuages(z, dtReel); _m('dessinerNuages');
     dessinerEclairs(z, dtReel); _m('dessinerEclairs');
     dessinerInterfaceMonde(liste, z, t); _m('dessinerInterfaceMonde');
@@ -359,6 +367,7 @@ const Rendu = (() => {
       Rendu._vig = { w: L, h: H, g };
     }
     ctx.fillStyle = Rendu._vig.g; ctx.fillRect(0, 0, L, H);
+    Vie.dessinerBulles(z, dtReel); Vie.dessinerVoix(z, dtReel); _m('bulles');
   }
 
   function dessinerReflets(z, t) {
@@ -438,6 +447,9 @@ const Rendu = (() => {
       if (!visible(x, y, 1)) continue;
       entree('a', an, x, y);
     }
+    // le feu d'une veillée, quand celui du village n'est pas allumé
+    for (const s of Scenes.actives) if (s.type === 'veillee' && s.feu && visible(s.x, s.y, 2)) entree('f', s, s.x, s.y);
+    if (G.vie) for (const c of G.vie.choses) if (c.type === 'bonhomme' && visible(c.x, c.y, 1)) entree('s', c, c.x, c.y);
     for (const b of G.bateaux.values()) {
       const x = b.px + (b.x - b.px) * a, y = b.py + (b.y - b.py) * a;
       if (!visible(x, y, 2)) continue;
@@ -472,6 +484,8 @@ const Rendu = (() => {
     for (const e of liste) if (e.k === 'o' && e.o.secousse > 0) e.o.secousse = Math.max(0, e.o.secousse - dtR);
     const s = indexSaison();
     const vent = G.meteo.vent;
+    // de près, un arbre qui cache quelqu'un devient transparent
+    const caches = z > 44 ? liste.filter(e => e.k === 'h') : null;
     for (const e of liste) {
       const o = e.o;
       if (e.k === 'o') {
@@ -481,6 +495,10 @@ const Rendu = (() => {
           const sx = (o.x - cam.x0) * z, sy = (o.y - cam.y0) * z;
           const ech = o.brule ? 1 : (0.75 + o.taille * 0.25);
           let rot = 0;
+          let voile = 0;
+          if (caches && stade > 0 && !o.chute) for (const c of caches) { const dy = o.y - c.y; if (dy > 0.02 && dy < 1.05 && Math.abs(c.x - o.x) < 0.52) { voile = 1; break; } }
+          o._voile = clamp((o._voile || 0) + (voile ? 0.07 : -0.07), 0, 1);
+          if (o._voile > 0) ctx.globalAlpha = 1 - 0.62 * o._voile;
           if (o.chute) rot = Math.min(Math.PI / 2, o.chute * o.chute * 2.6) * (o.chuteDir || 1);
           else if (z > 18) rot = Math.sin(t * 1.3 + o.x * 0.7 + o.y * 0.3) * 0.025 * (0.5 + vent) + (o.secousse > 0 ? Math.sin(o.secousse * 60) * 0.06 : 0);
           if (rot) {
@@ -489,6 +507,7 @@ const Rendu = (() => {
             ctx.drawImage(sp.c, -sp.ax * k * ech, -sp.ay * k * ech, sp.c.width * k * ech, sp.c.height * k * ech);
             ctx.restore(); ctx.globalAlpha = 1;
           } else ctx.drawImage(sp.c, sx - sp.ax * k * ech, sy - sp.ay * k * ech, sp.c.width * k * ech, sp.c.height * k * ech);
+          ctx.globalAlpha = 1;
           if (o.fruits > 0 && !o.chute && z > 12) {
             ctx.fillStyle = '#d8302a';
             for (let i = 0; i < o.fruits; i++) { const fx = sx + (((i * 37 + o.v * 11) % 30) - 15) * k * 0.9, fy = sy - (34 + ((i * 23) % 14)) * k; ctx.beginPath(); ctx.arc(fx, fy, Math.max(1.2, 2.6 * k), 0, 7); ctx.fill(); }
@@ -514,7 +533,14 @@ const Rendu = (() => {
           ctx.drawImage(sp.c, sx - sp.ax * k, sy - sp.ay * k, sp.c.width * k, sp.c.height * k);
           for (let i = 0; i < o.fleurs; i++) { ctx.fillStyle = ['#f2d24a', '#e86a9a', '#ffffff'][i]; ctx.beginPath(); ctx.arc(sx + (i - 1) * 5 * k, sy + 2 * k, Math.max(1, 2 * k), 0, 7); ctx.fill(); }
         }
-      } else if (e.k === 'b') dessinerBatiment(o, z, k, t);
+      } else if (e.k === 's') Vie.bonhomme(o, z);
+      else if (e.k === 'f') {
+        const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0) * z;
+        ctx.fillStyle = '#7d766c'; ctx.strokeStyle = '#2a1e18'; ctx.lineWidth = Math.max(0.8, k);
+        for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; ctx.beginPath(); ctx.ellipse(sx + Math.cos(a) * 14 * k, sy + Math.sin(a) * 6 * k, 4.6 * k, 3.4 * k, 0, 0, 7); ctx.fill(); ctx.stroke(); }
+        flammes(sx, sy, 0.26 * z, t + o.id);
+      }
+      else if (e.k === 'b') dessinerBatiment(o, z, k, t);
       else if (e.k === 'h') {
         const h = o;
         const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0) * z;
@@ -524,7 +550,8 @@ const Rendu = (() => {
         let bebe = null;
         if (h.sexe === 'f' && h.enfants.length) for (const id of h.enfants) { const b = G.habs.get(id); if (b && b.porteParent === h.id && age(b) < 1.5) { bebe = b.app.peau; break; } }
         const ligne = h.anim === 'peche' && h.tache && h.tache.ligne ? { x: (h.tache.ligne.x - cam.x0) * z, y: (h.tache.ligne.y - cam.y0) * z } : null;
-        Persos.habitant(ctx, h, sx, sy, k, t, { couleur: r ? r.couleur : '#bbbbbb', couronne: r && r.souverain === h.id, bebe, ligne });
+        Persos.habitant(ctx, h, sx, sy, k, t, { couleur: r ? r.couleur : '#bbbbbb', couronne: r && r.souverain === h.id, bebe, ligne, froid: s === 3, pluie: G.meteo.pluie > 0.35 && s !== 3 });
+        if (s === 3 && z > 38 && Math.random() < 0.007 && h.anim !== 'nage') ajouterParticules('souffle', e.x + h.dir * 0.17, e.y - 0.5 * RACES[h.race].taille * (estEnfant(h) ? 0.72 : 1), { vx: h.dir * 0.22 });
         if (h.touche > 0) { ctx.fillStyle = 'rgba(255,40,30,0.35)'; ctx.beginPath(); ctx.arc(sx, sy - 0.3 * z, 0.25 * z, 0, 7); ctx.fill(); }
         if (h.malade > 0 && z > 16) { ctx.fillStyle = 'rgba(120,200,80,0.6)'; ctx.beginPath(); ctx.arc(sx + 0.18 * z, sy - 0.75 * z + Math.sin(t * 3) * 2, 0.05 * z, 0, 7); ctx.fill(); }
       } else if (e.k === 'a') Persos.animal(ctx, o, (e.x - cam.x0) * z, (e.y - cam.y0) * z, k, t);
@@ -646,7 +673,8 @@ const Rendu = (() => {
     if (n < 0.02 && crep < 0.02) return;
     // teinte
     ctx.globalCompositeOperation = 'multiply';
-    const r = lerp(255, 72, n) * (1 - crep * 0.0) , g = lerp(255, 86, n), b = lerp(255, 150, n);
+    const pres = lisse(30, 64, z) * 46; // de près, la nuit laisse voir les visages
+    const r = lerp(255, 72 + pres, n), g = lerp(255, 86 + pres, n), b = lerp(255, 150 + pres * 0.8, n);
     const cr = lerp(r, 255, crep * 0.6 * (1 - n * 0.6)), cg = lerp(g, 178, crep * 0.6 * (1 - n * 0.6)), cb = lerp(b, 150, crep * 0.6 * (1 - n * 0.6));
     ctx.fillStyle = `rgb(${cr | 0},${cg | 0},${cb | 0})`;
     ctx.fillRect(0, 0, L, H);
@@ -681,6 +709,7 @@ const Rendu = (() => {
         }
       }
     }
+    for (const q of Scenes.actives) if (q.type === 'veillee' && q.pret) { const s = z * 3 * vacille(q.id); ctx.globalAlpha = n * 0.62; ctx.drawImage(lueur, (q.x - cam.x0) * z - s, (q.y - 0.2 - cam.y0) * z - s, s * 2, s * 2); }
     for (const [i, f] of G.feux) {
       const x = caseX(i) + 0.5, y = caseY(i) + 0.5;
       if (!visible(x, y, 3)) continue;
@@ -819,7 +848,9 @@ const Rendu = (() => {
       }
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    for (const e of liste) {
+    const etiquettes = [];
+    for (let q = liste.length - 1; q >= 0; q--) { // du plus proche au plus lointain : un nom caché par un autre ne s'affiche pas
+      const e = liste[q];
       if (e.k !== 'h' && e.k !== 'a') continue;
       const u = e.o;
       const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0) * z;
@@ -830,17 +861,21 @@ const Rendu = (() => {
       }
       if (!u.race) continue;
       const fav = G.favoris.has(u.id);
-      const montrerNom = selection === u.id || survol === u.id || (fav && z > 22) || (opts.noms && z > 62);
+      const parle = Vie.parle(u.id);
+      const montrerNom = !(parle && survol !== u.id) && (selection === u.id || survol === u.id || (fav && z > 22) || (opts.noms && z > 62));
       if (montrerNom) {
         const taille = clamp(z * 0.2, 10, 13);
         ctx.font = `600 ${taille}px system-ui, sans-serif`;
         const txt = (fav ? '★ ' : '') + u.prenom;
         const w = ctx.measureText(txt).width + 8;
         const y = sy - hauteur - taille * 0.4;
+        const force = selection === u.id || survol === u.id || fav;
+        if (force || !etiquettes.some(q => Math.abs(q[0] - sx) < (q[2] + w) / 2 + 2 && Math.abs(q[1] - y) < taille * 1.5)) {
+        etiquettes.push([sx, y, w]);
         ctx.fillStyle = 'rgba(20,16,12,0.6)'; SPR.rectArrondi(ctx, sx - w / 2, y - taille, w, taille * 1.35, 4); ctx.fill();
-        ctx.fillStyle = fav ? '#ffe27a' : '#ffffff'; ctx.fillText(txt, sx, y);
+        ctx.fillStyle = fav ? '#ffe27a' : '#ffffff'; ctx.fillText(txt, sx, y); }
       }
-      if (opts.bulles && u.bulle && z > 18) {
+      if (opts.bulles && u.bulle && z > 18 && !parle) {
         const b = u.bulle;
         const f = Math.min(1, (b.d - b.t) * 6, b.t * 4);
         const taille = clamp(z * 0.3, 12, 22);
@@ -869,6 +904,8 @@ const Rendu = (() => {
     const [wx, wy] = versMonde(sx, sy);
     let best = null, bd = Infinity;
     const a = alphaInterp;
+    // quelqu'un dans une maison ouverte
+    for (const [id, p] of Vie.placesDedans) { const h = G.habs.get(id); if (h && Math.abs(wx - p.x) < 0.17 && wy < p.y + 0.06 && wy > p.y - Math.max(0.22, p.h)) return { type: 'hab', o: h }; }
     const tester = (u, rayon, hauteur) => {
       const x = lerp(u.px, u.x, a), y = lerp(u.py, u.y, a) - hauteur / 2;
       const d = dist2(x, y, wx, wy);
@@ -899,6 +936,8 @@ const Rendu = (() => {
   return {
     init, nouveauMonde, image, reparer, cam, opts, versMonde, versEcran, trouverSous, ajouterParticules,
     set survol(v) { survol = v; }, set selection(v) { selection = v; }, set pinceau(p) { pinceau = p; },
+    get choisi() { return selection || 0; }, get survole() { return survol || 0; }, get alpha() { return alphaInterp; }, survoleBat: 0, batChoisi: 0, regard: { x: 0, y: 0, t: 0 },
+    visible, flammes, couleurRoyDe,
     get L() { return L; }, get H() { return H; }, vitesse: 1, lumiereDuJour
   };
 })();

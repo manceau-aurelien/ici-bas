@@ -190,6 +190,7 @@ function declarerGuerre(r, o) {
   r.pertes[o.id] = 0; o.pertes[r.id] = 0;
   noter(`${LeR(r)} déclare la guerre ${auR(o)} !`, { type: 'guerre', imp: 2 });
   Son.jouer('cor', 0, 0);
+  for (const [a, b] of [[r, o], [o, r]]) { const v = G.vils.get(a.capitale); if (v) Ame.nouvelle('guerre', Recits.rumeur('guerre', null, null, b), { poids: 3, x: v.x, y: v.y, r: 9 }); }
   // les alliés suivent
   for (const id of o.alliances) { const a = G.roys.get(id); if (a && !enGuerre(a, r) && chance(0.6)) { a.guerres.push(r.id); r.guerres.push(a.id); a.debutGuerre[r.id] = G.temps; r.debutGuerre[a.id] = G.temps; noter(`${LeR(a)} vole au secours de son allié${o.genre === 'f' ? 'e' : ''}, ${leR(o)}.`, { type: 'guerre', imp: 1 }); } }
 }

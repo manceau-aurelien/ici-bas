@@ -310,6 +310,8 @@ function majVillages(dt) {
   }
 }
 
+// Où brûle le feu du village (il dépend du bâtiment central, voir SPR.batiment) : on s'y retrouve le soir
+function feuDuVillage(v) { return v.niveau < 2 ? { x: v.x, y: v.y + 0.1 } : v.race === 'sylvain' ? { x: v.x, y: v.y + 1.25 } : { x: v.x + 0.63, y: v.y + 1.2 }; }
 function membresDe(v) { const l = []; for (const id of v.membres) { const h = G.habs.get(id); if (h) l.push(h); else v.membres.delete(id); } return l; }
 
 function majVillage(v) {
@@ -321,7 +323,7 @@ function majVillage(v) {
   if (!v.chef || !G.habs.has(v.chef)) {
     const c = membres.filter(estAdulte).sort((a, b) => scoreChef(b) - scoreChef(a))[0];
     v.chef = c ? c.id : 0;
-    if (c) { ajouterBio(c, `Est devenu${accordE(c)} ${c.sexe === 'f' ? 'cheffe' : 'chef'} de ${v.nom}.`); }
+    if (c) { ajouterBio(c, `Est devenu${accordE(c)} ${c.sexe === 'f' ? 'cheffe' : 'chef'} de ${v.nom}.`); if (v.niveau > 0) Ame.souvenir(c, 'chef', `On m'a confié ${v.nom}. J'ai dit oui avant de réfléchir.`, 7); Ame.verifierReve(c); }
   }
   // niveau
   let n = 0;
@@ -346,6 +348,8 @@ function majVillage(v) {
   planifierChamps(v, adultes);
   v.tMetiers -= 1;
   if (v.tMetiers <= 0) { v.tMetiers = 4; repartirMetiers(v, adultes); }
+  // grenier vide : un village voisin partage
+  if (v.res.nourriture < pop * 0.5 && G.temps > (v.tSecours || 0)) secourir(v, pop);
   // rencontres amoureuses
   const hj = heureJour();
   if (hj > 0.3 && hj < 0.72 && chance(0.18)) entremetteur(v, membres);
@@ -383,6 +387,42 @@ function majVillage(v) {
   }
   // historique
   if (!v.histo.length || G.temps - v.histo[v.histo.length - 1][0] > AN) { v.histo.push([G.temps, pop]); if (v.histo.length > 200) v.histo.shift(); }
+}
+
+// Un village ami dont le grenier déborde envoie de quoi manger (sans cela, un hiver sans blé tuait tout le monde)
+function secourir(v, pop) {
+  v.tSecours = G.temps + JOUR * 0.6;
+  const r = G.roys.get(v.roy);
+  let best = null, m = 0;
+  for (const w of G.vils.values()) {
+    if (w === v) continue;
+    const o = G.roys.get(w.roy), d = dist(w.x, w.y, v.x, v.y), trop = w.res.nourriture - w.membres.size * 2.2;
+    if (trop < 8 || d > 70 || (r && o && (enGuerre(r, o) || (o !== r && (o.relations[r.id] || 0) < -25)))) continue;
+    const s = Math.min(trop, 60) - d * 0.5 + (o === r ? 40 : 0);
+    if (s > m || !best) { m = s; best = w; }
+  }
+  if (!best) return;
+  const don = Math.min((best.res.nourriture - best.membres.size * 2.2) * 0.5, pop * 2.5 + 6);
+  best.res.nourriture -= don; v.res.nourriture += don; v.tSecours = G.temps + JOUR * 1.2;
+  const o = G.roys.get(best.roy);
+  if (r && o && o !== r) { r.relations[o.id] = Math.min(100, (r.relations[o.id] || 0) + 12); o.relations[r.id] = Math.min(100, (o.relations[r.id] || 0) + 5); }
+  if (annee() - (v.dernierSecours || -9) >= 3) noter(`${best.nom} envoie du pain à ${v.nom}, dont le grenier était vide.`, { type: 'paix', x: v.x, y: v.y });
+  v.dernierSecours = annee();
+  for (const id of v.membres) { const h = G.habs.get(id); if (h && h.ame && !estBebe(h) && chance(0.25)) Ame.souvenir(h, 'fete', `On avait faim. Du pain est arrivé de ${best.nom}.`, 6); }
+}
+// Quelqu'un qui n'a plus de village trouve refuge chez les siens, ou chez des voisins paisibles
+function trouverRefuge(h) {
+  let best = null, m = Infinity; const ile = M.ile[caseDe(h.x, h.y)];
+  for (const w of G.vils.values()) {
+    if (M.ile[caseDe(w.x, w.y)] !== ile) continue;
+    const d = dist(w.x, w.y, h.x, h.y) + (w.race === h.race ? 0 : 45) + (w.res.nourriture < w.membres.size ? 25 : 0);
+    if (d < m && d < 95) { m = d; best = w; }
+  }
+  if (!best) return false;
+  rejoindreVillage(h, best); if (h.metier === 'nomade') h.metier = 'aucun';
+  ajouterBio(h, `Errait sans toit, et a trouvé refuge à ${best.nom}.`);
+  if (h.ame) Ame.souvenir(h, 'refuge', `Je n'avais plus rien. À ${best.nom}, quelqu'un a dit : « Assieds-toi, il reste de la soupe. »`, 8);
+  return true;
 }
 
 // Deux célibataires qui se plaisent vont se parler
@@ -665,6 +705,7 @@ function batimentTermine(b, h) {
   Effets.ajouter('confettis', b.x + b.w / 2, b.y + b.h / 2 - 0.5, { n: 8 });
   Son.jouer('fini', b.x, b.y);
   if (!v) return;
+  if (h && b.type === 'maison') Ame.accomplir(h, 'maison', { je: `J'ai posé la dernière pierre. Je suis resté${accordE(h)} devant jusqu'à la nuit.` });
   if (h) ajouterBio(h, `A bâti ${etait ? 'l\'agrandissement d\'' : ''}${b.type === 'maison' ? 'une ' : 'le bâtiment : '}${nomBatiment(b).toLowerCase()} à ${v.nom}.`);
   if (['temple', 'forge', 'caserne', 'port', 'mine'].includes(b.type)) noter(`${v.nom} a désormais : ${nomBatiment(b).toLowerCase()}.`, { type: 'divers', x: b.x + 1, y: b.y + 1 });
   if (b.type === 'centre' && b.niv >= 4) noter(`${nomBatiment(b)} de ${v.nom} est achevé${b.race === 'nain' ? 'e' : ''} !`, { type: 'divers', x: b.x + 1, y: b.y + 1, imp: 1 });

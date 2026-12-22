@@ -26,6 +26,11 @@ const Interface = (() => {
     }
     dessinerPouvoirs();
     $('taillePinceau').addEventListener('input', e => { Pouvoirs.rayon = +e.target.value; });
+    $('fiche').addEventListener('click', e => {
+      const s = e.target.closest('[data-dire]'); if (s && fiche && fiche.type === 'hab') { parlerA(fiche.id, s.textContent); return; }
+      const p = e.target.closest('[data-exaucer]'); if (p) exaucer(+p.dataset.exaucer);
+    });
+    $('btnFlaner').addEventListener('click', () => flaner(!Vie.flane.actif));
     $('fiche').addEventListener('click', e => { if (e.target.closest('#fCorps [data-a="fermer"]')) fermerFiche(); });
     // liens partout (fiches, fenêtres, annonces)
     document.body.addEventListener('click', e => {
@@ -77,6 +82,7 @@ const Interface = (() => {
 
   function montrerJeu(oui) {
     actifUI = oui;
+    flaner(false);
     for (const id of ['haut', 'bas', 'minicarte']) $(id).classList.toggle('cache', !oui);
     $('accueil').classList.toggle('cache', oui);
     if (!oui) { fermerFenetre(); fermerFiche(); }
@@ -141,6 +147,8 @@ const Interface = (() => {
       + (guerres ? `<span title="Guerres en cours">⚔️ <b>${guerres}</b></span>` : '') + `<span title="Animaux">🐾 <b>${G.anis.size}</b></span>`;
     document.querySelectorAll('#vitesses button').forEach(b => b.classList.toggle('actif', +b.dataset.v === Jeu.vitesse));
     if (fenetre === 'favoris') remplirFavoris();
+    if (fenetre === 'prieres') remplirPrieres();
+    majPrieres();
   }
   function majMini() {
     const c = $('miniCanvas');
@@ -171,6 +179,7 @@ const Interface = (() => {
     fiche = { type: cible.type, id: cible.id };
     $('fiche').classList.remove('cache');
     $('fiche').innerHTML = '';
+    Rendu.batChoisi = cible.type === 'bat' ? cible.id : 0;
     Rendu.selection = cible.type === 'hab' || cible.type === 'ani' ? cible.id : 0;
     if (centrer) {
       const p = positionDe(fiche);
@@ -188,7 +197,7 @@ const Interface = (() => {
     if (f.type === 'mort') { const t = [...G.objets.values()].find(o => o.type === 'tombe' && o.hab === f.id); return t && { x: t.x, y: t.y }; }
     return null;
   }
-  function fermerFiche() { fiche = null; $('fiche').classList.add('cache'); Rendu.selection = 0; }
+  function fermerFiche() { fiche = null; $('fiche').classList.add('cache'); Rendu.selection = 0; Rendu.batChoisi = 0; }
 
   const lienHab = (id, texte) => {
     const h = G.habs.get(id) || G.morts.get(id);
@@ -204,10 +213,21 @@ const Interface = (() => {
     const el = $('fiche');
     if (f.type === 'hab' || f.type === 'mort') {
       el.innerHTML = `<div class="fiche-tete"><canvas class="portrait" id="portrait" width="184" height="224"></canvas><div><h3 id="fNom"></h3><div class="titre-h" id="fTitre"></div><div class="sous" id="fSous"></div><div class="actions" id="fActions"></div></div></div>
-        <div class="activite" id="fAct"></div><div class="jauges" id="fJauges"></div>
+        <div class="activite" id="fAct"></div><div class="pensee cache" id="fPensee"></div>
+        ${f.type === 'hab' ? `<div class="parler" id="fParler"><div class="echange" id="fEchange"></div>
+          <form id="fForm"><input id="fTexte" type="text" maxlength="140" autocomplete="off" placeholder="Parle-lui…"><button type="submit" title="Dire (Entrée)">💬</button></form>
+          <div class="idees" id="fIdees"></div></div>` : ''}
+        <div class="jauges" id="fJauges"></div>
+        <div id="fVie"></div>
+        <h4>Son âme</h4><div class="ame" id="fAme"></div>
         <h4>Caractère</h4><div class="traits" id="fTraits"></div>
         <h4>Famille</h4><div class="famille" id="fFamille"></div>
         <h4>Sa vie</h4><ul class="bio" id="fBio"></ul>`;
+      const form = el.querySelector('#fForm');
+      if (form) {
+        form.addEventListener('submit', e => { e.preventDefault(); const i = form.querySelector('input'), t = i.value.trim(); if (t) { i.value = ''; parlerA(f.id, t); } });
+        remplirEchange(f.id); remplirIdees(f.id);
+      }
       el.querySelector('#fActions').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.a === 'fav') { if (G.favoris.has(f.id)) G.favoris.delete(f.id); else G.favoris.add(f.id); majFiche(true); }
@@ -266,6 +286,7 @@ const Interface = (() => {
     if (force || !el.querySelector('#fTraits').childElementCount) {
       el.querySelector('#fTraits').innerHTML = (h.heros ? '<span class="trait" title="Choisi par les dieux">🛡️ Héros</span>' : '') + (h.traits || []).map(t => `<span class="trait" title="${TRAITS[t].d}">${nomTrait(h, t)}</span>`).join('');
     }
+    ficheAme(el, h, mort);
     // famille
     const parts = [];
     if (h.pere || h.mere) parts.push(`Parents : ${[lienHab(h.pere), lienHab(h.mere)].filter(Boolean).join(' et ') || '<i>inconnus</i>'}`);
@@ -286,6 +307,135 @@ const Interface = (() => {
     if (ul.innerHTML !== htmlB) ul.innerHTML = htmlB;
   }
 
+  // --- l'âme : rêve, manie, ce qu'il pense de toi, ses proches, ses souvenirs ---
+  const poser = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
+  let pensee = { id: 0, t: 0, txt: '' };
+  function ficheAme(el, h, mort) {
+    const a = h.ame, z = el.querySelector('#fAme'), pe = el.querySelector('#fPensee');
+    if (!mort) {
+      if (pensee.id !== h.id || performance.now() - pensee.t > 5200) pensee = { id: h.id, t: performance.now(), txt: Recits.pensee(h) };
+      pe.classList.remove('cache'); poser(pe, `💭 ${echapper(pensee.txt.replace(/^\((rêve|cauchemar)\) /, '💤 '))}`);
+    } else {
+      poser(el.querySelector('#fVie'), `<div class="recit">${echapper(Recits.vie(h))}</div>${h.derniers ? `<div class="derniers">« ${echapper(h.derniers)} »<span>ses derniers mots, à ${echapper(h.derniersA)}</span></div>` : ''}${a ? `<div class="epitaphe">🪦 ${echapper(Recits.epitaphe(h))}</div>` : ''}`);
+    }
+    if (!a) { poser(z, '<span class="sous">Son âme s\'est envolée avant qu\'on ait pu la connaître.</span>'); return; }
+    const l = [], ligne = (ic, t, s) => l.push(`<div class="la"><span>${ic}</span><div>${t}${s ? `<small>${s}</small>` : ''}</div></div>`);
+    const enfant = mort ? (h.deces - h.naissance) / AN < RACES[h.race].adulte : estEnfant(h), r = a.reve;
+    if (enfant) ligne('🌈', `Plus tard, ${mort ? 'voulait' : 'veut'} <b>${echapper(a.reveE)}</b>`);
+    else if (r) ligne(REVES[r.type].ic, `${r.etat ? 'A réalisé son rêve :' : (mort ? 'Rêvait ' : 'Rêve ') + (voyelle(REVES[r.type].il) ? 'd\'' : 'de ')}<b>${r.etat ? ' ' : ''}${echapper(Ame.texteReve(h, 'il', r))}</b>`, r.her && !r.etat ? `C'était le rêve ${de_(r.her)}.` : r.etat ? `an ${r.fin}` : r.type === 'foret' && r.n ? `${r.n} arbre${r.n > 1 ? 's' : ''} sur 5` : '');
+    if (!mort) ligne('🎭', `${premiereMaj(MANIES[a.manie].il)}.`);
+    if (!mort) {
+      const nom = nomDuCiel(h);
+      ligne('👁️', a.crainte > 45 ? 'Te craint.' : a.foi > 70 ? 'Croit en toi, de tout son cœur.' : a.foi > 40 ? 'Croit que quelqu\'un veille.' : a.foi > 15 ? 'Se demande s\'il y a quelqu\'un là-haut.' : 'Ne croit à rien qui ne se touche pas.', `T'appelle « ${echapper(nom)} »${a.voix ? ` · tu lui as parlé ${a.voix} fois` : ''}`);
+      const an = G.anis.get(a.compagnon); if (an) ligne('🐾', `Inséparable ${de_(`<span class="lien" data-lien="ani:${an.id}">${echapper(an.nom)}</span>`).replace('d\'<', 'de <')}`, ESPECES_ANI[an.esp].nom.toLowerCase());
+      const li = Object.entries(a.liens).map(([id, x]) => [G.habs.get(+id), x]).filter(x => x[0] && !Ame.parente(h, x[0]) && Math.abs(x[1].a) > 14).sort((x, y) => Math.abs(y[1].a) - Math.abs(x[1].a)).slice(0, 5);
+      if (li.length) l.push(`<div class="liens-ame">${li.map(([u, x]) => `<span class="${x.a > 0 ? 'bon' : 'mauvais'}">${x.a >= 55 ? '💛' : x.a > 0 ? '🙂' : x.a <= -45 ? '💢' : '🙄'} ${lienHab(u.id, u.prenom)}${x.raison ? `<small>${echapper(x.raison)}</small>` : ''}</span>`).join('')}</div>`);
+      const pr = G.vie.prieres.find(p => p.qui === h.id && !p.fin);
+      if (pr) l.push(`<div class="priere">🙏 « ${echapper(pr.txt)} »<button class="btn" data-exaucer="${pr.id}">Exaucer</button></div>`);
+    } else { if (a.amiNom) ligne('💛', `Grande amitié avec ${lienHab(a.ami, a.amiNom)}`); if (a.ennemiNom) ligne('💢', `N'a jamais fait la paix avec ${lienHab(a.ennemi, a.ennemiNom)}`); if (h.nomDe) ligne('🕯️', `Portait le prénom ${de_(echapper((G.morts.get(h.nomDe) || {}).prenom || '…'))}`); }
+    const so = (a.souvenirs || []).slice().sort((x, y) => mort ? Math.abs(y.v) - Math.abs(x.v) : Math.abs(y.v) + (y.an || 0) * 0.2 - Math.abs(x.v) - (x.an || 0) * 0.2).slice(0, 4);
+    if (so.length) l.push(`<div class="souvenirs">${so.map(m => `<div class="${m.v < 0 ? 'triste' : ''}">« ${echapper(m.txt)}${m.d ? ' ' + echapper(m.d) : ''} »${m.an ? `<small>an ${m.an}</small>` : ''}</div>`).join('')}</div>`);
+    poser(z, l.join(''));
+  }
+
+  // --- parler à quelqu'un ---
+  const echanges = new Map(); // ce qu'on s'est dit depuis l'ouverture du jeu
+  let conversation = 0;
+  function noterEchange(id, qui, txt, ref) { const l = echanges.get(id) || []; l.push({ qui, txt, ref }); if (l.length > 24) l.shift(); echanges.set(id, l); remplirEchange(id); }
+  function remplirEchange(id) {
+    const z = $('fEchange'); if (!z || !fiche || fiche.id !== id) return;
+    const l = echanges.get(id) || [];
+    z.innerHTML = l.slice(-7).map(e => `<div class="${e.qui}">${e.ref ? `<b>${echapper(e.ref)}</b> ` : ''}${echapper(e.txt)}</div>`).join('');
+    z.scrollTop = z.scrollHeight;
+  }
+  function remplirIdees(id) { const z = $('fIdees'), h = G.habs.get(id); if (z && h && !estBebe(h)) z.innerHTML = Oreille.suggestions(h).map(s => `<button type="button" data-dire="1">${echapper(s)}</button>`).join(''); else if (z) z.innerHTML = ''; }
+  const temps_ = ms => new Promise(r => setTimeout(r, ms));
+  async function parlerA(id, texte) {
+    const h = G.habs.get(id); if (!h) return;
+    Son.demarrer();
+    const monde = G, jeton = ++conversation;
+    flaner(false);
+    if (Jeu.vitesse > 3) Jeu.regler(1);
+    noterEchange(id, 'toi', texte);
+    Vie.voixDuCiel(h, texte); Son.jouer('voixciel');
+    Rendu.cam.suivre = id; if (Rendu.cam.zc < 88) Rendu.cam.zc = 100;
+    if (estBebe(h)) { await temps_(1300); if (G !== monde || !G.habs.has(id)) return; noterEchange(id, 'lui', choisir(['Gah.', '…', 'Bou !', '(Un petit poing s\'agite vers le ciel.)']), h.prenom); return; }
+    const retenir = () => { // il s'arrête pour écouter, sauf s'il court un danger ou s'il est pris dans une cérémonie
+      if (h.mort || h.dedans || h.dansBateau || h.tenu) return;
+      if (h.tache && ['combattre', 'fuir', 'nager', 'assaut', 'noce', 'adieu', 'veillee', 'berceau', 'dormir'].includes(h.tache.type) && h.tache.type !== 'dormir') return;
+      if (h.tache && h.tache.type === 'ecouteCiel') { h.tache.fin = h.tache.t + 9; return; }
+      h._act = h.act; finTache(h); h.tache = { type: 'ecouteCiel', t: 0 };
+    };
+    retenir();
+    await temps_(1150);
+    if (G !== monde || !G.habs.has(id)) return;
+    const r = Oreille.entendre(h, texte);
+    for (const x of r.lignes) {
+      if (G !== monde || !G.habs.has(id) || jeton !== conversation) return;
+      retenir();
+      if (x.g) Ame.geste(h, x.g, 1.7); if (x.e) Ame.emouvoir(h, x.e, 6);
+      const d = clamp(1.5 + x.txt.length * 0.043, 1.8, 5);
+      h.parole = { txt: x.txt, t: d, d, ton: x.ton || 'dit' };
+      Vie.parler(h, x.txt, x.ton || 'dit', d); Son.voix(h, x.txt, x.ton || 'dit');
+      noterEchange(id, 'lui', x.txt, h.prenom);
+      await temps_(d * 820);
+    }
+    if (G !== monde || !G.habs.has(id) || jeton !== conversation) return;
+    if (r.temoin && G.habs.has(r.temoin.u.id) && !r.temoin.u.dedans) { const w = r.temoin.u, x = r.temoin.l; if (x.g) Ame.geste(w, x.g, 1.6); Vie.parler(w, x.txt, 'dit', 2.4); Son.voix(w, x.txt, 'dit'); noterEchange(id, 'autre', x.txt, w.prenom); }
+    if (r.apres) r.apres();
+    if (r.obeit) noterEchange(id, 'fait', `${h.prenom} ${h.sexe === 'f' ? 'est partie' : 'est parti'} le faire.`);
+    remplirIdees(id);
+  }
+  function parlerFiche() { const i = $('fTexte'); if (i) { i.focus(); return true; } return false; }
+
+  // --- les prières ---
+  let dernierePriere = 0;
+  function nouvellePriere(p) {
+    if (!actifUI || p.type === 'merci' && !G.favoris.has(p.qui)) return;
+    majPrieres();
+    const fav = G.favoris.has(p.qui);
+    if (Jeu.vitesse > 3 || (!fav && performance.now() - dernierePriere < 45000)) return;
+    dernierePriere = performance.now();
+    const zone = $('annonces'); while (zone.children.length >= 5) zone.removeChild(zone.firstChild);
+    const d = document.createElement('div'); d.className = 'annonce priere-a';
+    d.innerHTML = `<span class="ic">🙏</span><span><span class="an">${echapper(p.nom)} te prie</span>« ${echapper(p.txt)} »</span>`;
+    d.addEventListener('click', () => { if (G.habs.has(p.qui)) ouvrir({ type: 'hab', id: p.qui }, true); d.remove(); });
+    zone.appendChild(d); setTimeout(() => { d.classList.add('part'); setTimeout(() => d.remove(), 700); }, 9000);
+  }
+  function majPrieres() { const b = $('nbPrieres'); if (!b || !G.vie) return; const n = G.vie.prieres.filter(p => !p.fin).length; b.textContent = n || ''; b.classList.toggle('cache', !n); }
+  function exaucer(id) {
+    const p = G.vie.prieres.find(x => x.id === id); if (!p) return;
+    const r = Ciel.repondre(p); if (!r) return;
+    const h = G.habs.get(p.qui);
+    if (h) { Rendu.cam.x = h.x; Rendu.cam.y = h.y; Rendu.cam.suivre = h.id; if (Rendu.cam.zc < 58) Rendu.cam.zc = 66; }
+    if (r.txt) message(r.txt, 4500);
+    if (fenetre === 'prieres') remplirPrieres(); majFiche(true); majPrieres();
+  }
+  function remplirPrieres() {
+    const l = G.vie.prieres.slice().sort((a, b) => (a.fin ? 1 : 0) - (b.fin ? 1 : 0) || b.t - a.t), c = G.vie.ciel;
+    const ETAT = { exaucee: ['✨', 'exaucée'], oubliee: ['🍂', 'restée sans réponse'], refusee: ['🌑', 'trop tard'], morte: ['🕯️', 'mort avant la réponse'], dite: ['🌼', 'un merci'] };
+    const noms = [...G.vils.values()].filter(v => v.nomCiel).map(v => `<span class="trait">${echapper(v.nom)} : « ${echapper(v.nomCiel)} »</span>`).join('');
+    const html = `<div class="sous" style="margin-bottom:8px">Ils parlent au ciel, et le ciel, c'est toi. Tu peux exaucer une prière d'un clic, te servir d'un pouvoir (la pluie, la guérison, l'abondance…) ou leur répondre de vive voix.${c.exauces ? ` Tu en as déjà exaucé <b>${c.exauces}</b>.` : ''}</div>
+      ${noms ? `<div class="traits" style="margin-bottom:10px">${noms}</div>` : ''}
+      ${l.map(p => { const h = G.habs.get(p.qui), e = ETAT[p.fin]; return `<div class="une-priere ${p.fin ? 'finie' : ''}"><span class="ic">${Ciel.ICONE[p.type] || '🙏'}</span><div><div>« ${echapper(p.txt)} »</div><small>${h ? lienHab(p.qui) : echapper(p.nom) + ' †'} · an ${p.an}${e ? ` · ${e[0]} ${e[1]}` : ''}</small></div>${p.fin || !h ? '' : `<div class="boutons-p"><button class="btn" data-voir="${p.qui}">Aller voir</button><button class="btn or" data-exa="${p.id}">Exaucer</button></div>`}</div>`; }).join('') || '<div class="vide">Personne ne prie pour l\'instant. C\'est bon signe, ou alors personne n\'y croit.</div>'}`;
+    const z = $('fenCorps'); if (z._p === html && z.querySelector('.une-priere,.vide')) return; z._p = html; z.innerHTML = html;
+    z.querySelectorAll('[data-voir]').forEach(b => b.addEventListener('click', () => { ouvrir({ type: 'hab', id: +b.dataset.voir }, true); fermerFenetre(); }));
+    z.querySelectorAll('[data-exa]').forEach(b => b.addEventListener('click', () => { exaucer(+b.dataset.exa); fermerFenetre(); }));
+  }
+
+  // --- flâner ---
+  function flaner(oui) {
+    if (!oui && !Vie.flane.actif) return;
+    if (oui) { fermerFiche(); fermerFenetre(); if (Jeu.vitesse !== 1) Jeu.regler(1); infobulle(null); Rendu.survol = 0; }
+    document.body.classList.toggle('flane', oui); $('btnFlaner').classList.toggle('actif', oui);
+    Vie.flaner(oui);
+  }
+  function legende(txt, sous) {
+    const z = $('legende'); if (!txt) { z.classList.remove('vu'); return; }
+    if (z._t !== txt + sous) { z._t = txt + sous; z.innerHTML = `<div>${echapper(txt)}</div>${sous ? `<small>${echapper(sous)}</small>` : ''}`; }
+    z.classList.add('vu');
+  }
+
   function ficheVillage(v) {
     if (!v) { fermerFiche(); return; }
     const r = G.roys.get(v.roy);
@@ -300,7 +450,7 @@ const Interface = (() => {
     $('fCorps').innerHTML = `<div class="fiche-tete"><canvas class="blason" id="blasonV" width="80" height="96"></canvas><div><h3>${echapper(v.nom)}</h3>
       <div class="sous">${NIVEAUX_VILLAGE[v.niveau]} ${RACES[v.race].nom.toLowerCase()} · fondé en l'an ${Math.floor(v.fondation / AN) + 1}<br>${r ? lienRoy(r) + (r.capitale === v.id ? ' · capitale' : '') : ''}</div>
       <div class="actions"><button data-lien="vil:${v.id}">📍 Aller voir</button><button data-a="fermer">✕</button></div></div></div>
-      <div class="activite">${membres.length} habitants${chef ? ' · ' + (chef.sexe === 'f' ? 'cheffe' : 'chef') + ' : ' + lienHab(chef.id) : ''}${v.fete > 0 ? ' · 🎉 fête !' : ''}${v.feux ? ' · 🔥 incendie !' : ''}</div>
+      <div class="activite">${membres.length} habitants${chef ? ' · ' + (chef.sexe === 'f' ? 'cheffe' : 'chef') + ' : ' + lienHab(chef.id) : ''}${v.fete > 0 ? ' · 🎉 fête !' : ''}${v.feux ? ' · 🔥 incendie !' : ''}${v.nomCiel ? `<br><span class="sous">Ici, on t'appelle « ${echapper(v.nomCiel)} ».</span>` : ''}</div>
       <h4>Réserves</h4><div class="ressources">${res}</div>
       <h4>Métiers</h4><div class="traits">${Object.entries(metiers).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="trait">${(METIERS[m] || [m])[0]} × ${n}</span>`).join('')}</div>
       <h4>Bâtiments</h4><div class="traits">${Object.entries(bats).map(([n, c]) => `<span class="trait">${n}${c > 1 ? ' × ' + c : ''}</span>`).join('')}${chantiers.map(b => `<span class="trait">🚧 ${nomBatiment(b)} ${Math.round(b.prog * 100)} %</span>`).join('')}</div>
@@ -344,9 +494,11 @@ const Interface = (() => {
     if (!a) { fermerFiche(); return; }
     const E = ESPECES_ANI[a.esp];
     const etat = { repos: E.gibier ? 'broute tranquillement' : 'se repose', marche: 'se promène', fuite: 's\'enfuit !', chasse: 'chasse', mange: 'mange sa proie' }[a.etat] || '';
-    $('fCorps').innerHTML = `<h3 style="font-family:Georgia,serif;font-weight:normal;margin:0">${E.nom}${a.sexe === 'f' && a.esp !== 'poule' ? ' (femelle)' : ''}</h3>
+    const m = a.maitre && (G.habs.get(a.maitre) || G.morts.get(a.maitre));
+    $('fCorps').innerHTML = `<h3 style="font-family:Georgia,serif;font-weight:normal;margin:0">${a.nom ? echapper(a.nom) : E.nom}${a.sexe === 'f' && a.esp !== 'poule' && !a.nom ? ' (femelle)' : ''}</h3>
+      ${m ? `<div class="sous">${E.nom} ${G.habs.has(a.maitre) ? 'de' : 'qui attend'} ${lienHab(a.maitre)}</div>` : ''}
       <div class="sous">${Math.floor(ageAns(a.naissance))} an(s)</div><div class="actions"><button data-a="fermer">✕</button></div>
-      <div class="activite">${etat}</div>`;
+      <div class="activite">${a.veille ? 'veille sur une tombe' : m ? 'ne quitte pas son ami' : etat}</div>`;
   }
 
   // --- blasons ---
@@ -399,9 +551,9 @@ const Interface = (() => {
     fenetre = nom;
     $('fenetre').classList.remove('cache');
     document.querySelectorAll('[data-fen]').forEach(b => b.classList.toggle('actif', b.dataset.fen === nom));
-    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', courbes: 'Courbes de population', options: 'Options et sauvegardes' };
+    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', courbes: 'Courbes de population', prieres: 'Les prières', options: 'Options et sauvegardes' };
     $('fenTitre').textContent = titres[nom];
-    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, courbes: remplirCourbes, options: remplirOptions })[nom]();
+    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, prieres: remplirPrieres, courbes: remplirCourbes, options: remplirOptions })[nom]();
   }
   function fermerFenetre() { fenetre = null; $('fenetre').classList.add('cache'); document.querySelectorAll('[data-fen]').forEach(b => b.classList.remove('actif')); }
 
@@ -485,7 +637,9 @@ const Interface = (() => {
       <label><input type="checkbox" data-o="son" ${Son.actif ? 'checked' : ''}> Sons</label>
       <label><input type="checkbox" data-o="musique" ${Son.musique ? 'checked' : ''}> Musique douce</label>
       <label><input type="checkbox" data-o="noms" ${o.noms ? 'checked' : ''}> Noms des habitants quand on zoome</label>
-      <label><input type="checkbox" data-o="bulles" ${o.bulles ? 'checked' : ''}> Bulles de pensée</label>
+      <label><input type="checkbox" data-o="bulles" ${o.bulles ? 'checked' : ''}> Petites bulles vues de loin</label>
+      <label><input type="checkbox" data-v="paroles" ${Vie.reg.paroles ? 'checked' : ''}> Paroles et pensées écrites (de près)</label>
+      <label><input type="checkbox" data-v="interieurs" ${Vie.reg.interieurs ? 'checked' : ''}> Ouvrir les maisons quand on s'approche</label>
       <label><input type="checkbox" data-o="frontieres" ${o.frontieres ? 'checked' : ''}> Frontières des royaumes</label>
       <h4>Sauvegardes</h4>
       <div class="rangee"><button class="btn" data-b="sauver">💾 Sauvegarder maintenant</button><button class="btn" data-b="exporter">📤 Exporter dans un fichier</button><button class="btn" data-b="importer">📥 Ouvrir un fichier</button></div>
@@ -501,6 +655,7 @@ const Interface = (() => {
       else o[k] = i.checked;
       Jeu.memoriserOptions();
     }));
+    corps.querySelectorAll('[data-v]').forEach(i => i.addEventListener('change', () => { Vie.reg[i.dataset.v] = i.checked; Jeu.memoriserOptions(); }));
     corps.querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', async () => {
       const a = b.dataset.b;
       if (a === 'sauver') { const nom = 'monde-' + G.graine + '-an' + annee(); await Sauvegarde.enregistrer(nom); await Sauvegarde.enregistrer('auto'); message('Monde sauvegardé.'); remplirOptions(); }
@@ -516,5 +671,5 @@ const Interface = (() => {
     } catch (e) { }
   }
 
-  return { init, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
+  return { init, parlerA, parlerFiche, nouvellePriere, flaner, legende, exaucer, basculerFenetre, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
 })();
