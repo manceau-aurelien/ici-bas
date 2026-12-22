@@ -201,7 +201,7 @@ function bougerVersBut(a, dt, v) {
   if (d <= pas) { a.x = a.but.x; a.y = a.but.y; return true; }
   const nx = a.x + (a.but.x - a.x) / d * pas, ny = a.y + (a.but.y - a.y) / d * pas;
   const c = caseDe(nx, ny);
-  if (!terreLibreAni(c)) { a.but = null; return true; }
+  if (!terreLibreAni(c) || (M.mur[c] && ESPECES_ANI[a.esp].predateur && !a.maitre)) { a.but = null; return true; } // une porte arrête les loups
   a.x = nx; a.y = ny;
   if (Math.abs(a.but.x - a.x) > 0.02) a.dir = a.but.x > a.x ? 1 : -1;
   a.pasAnim += pas * 8; a.marche = true; a.anim = '';

@@ -17,7 +17,8 @@ function articuler(nom, avec) {
 }
 // le nom que les gens d'ici te donnent
 function nomDuCiel(h, avec) {
-  const v = villageDe(h);
+  const v = villageDe(h), e = h.ame && h.ame.esprit;
+  if (e && e.nom) return avec === 'de' ? de_(e.nom) : avec ? 'à ' + e.nom : e.nom; // tu lui as dit ton nom
   return articuler((v && v.nomCiel) || PEUPLES_MOTS[h.race].ciel, avec);
 }
 
@@ -206,7 +207,7 @@ const Paroles = (() => {
         ['Tu connais la nouvelle ?', 'Non ?', txt, croit ? '[/surprise]Non !' : '[/surprise]Tu exagères.', croit ? '[oui]Si.' : '[hausse]À peine.'],
         [`[pointe]${txt}`, niv > niv0 ? '[/surprise]Tu y étais ?' : '[/surprise]Je n\'en reviens pas.', niv > niv0 ? 'Presque.' : null],
         ['Ne le répète pas.', '[oui]Promis.', txt, '[/surprise]Je vais le dire à tout le monde.'],
-        [`On m'a dit que… Enfin : ${txt[0].toLowerCase() + txt.slice(1)}`, croit ? '[/peur]Je ne vais pas dormir.' : 'La semaine dernière, c\'était moins gros.']
+        [`On m'a dit que… Enfin : ${/^(L[ae]s? |Une? |On |Ceux|À |De |Des |Quand |Au |Ils? |Elles? |L'|Leur |C'|D')/.test(txt) ? txt[0].toLowerCase() + txt.slice(1) : txt}`, croit ? '[/peur]Je ne vais pas dormir.' : 'La semaine dernière, c\'était moins gros.']
       ]), () => { Ame.attacher(a, h, 2); });
     },
 
@@ -218,19 +219,19 @@ const Paroles = (() => {
       const p = c.prenom, r = c.ame.reve;
       const bon = [
         [`${p} a le cœur sur la main.`, sa < -20 ? '[non/colere]Et l\'autre main dans ma poche.' : '[oui]On n\'en fait plus, des comme ça.'],
-        [`Tu savais que ${p} ${MANIES[c.ame.manie].il} ?`, '[/surprise]Non ?', '[/joie]Je trouve ça très bien.'],
+        [`Tu savais ${qu_(p)} ${MANIES[c.ame.manie].il} ?`, '[/surprise]Non ?', '[/joie]Je trouve ça très bien.'],
         si(r && !r.etat, [`${p} m'a confié un rêve. ${Il(c)} voudrait ${Ame.texteReve(c, 'il')}.`, '[/emerveille]Je l\'en crois capable.', 'Moi aussi. Ne lui dis pas.']),
         si(c.deuil > 0, [`[/tristesse]${p} ne va pas bien.`, 'Je sais. J\'ai déposé du pain devant sa porte.', '[/joie]C\'était toi ?'])
       ];
       const mauvais = [
-        [`[/colere]Ne me parle pas de ${p}.`, 'Je n\'ai rien dit.', '[/colere]Tu as pensé à ' + lui(c) + '.'],
+        [`[/colere]Ne me parle pas ${de_(p)}.`, 'Je n\'ai rien dit.', '[/colere]Tu as pensé à ' + lui(c) + '.'],
         [`Tu as vu comment ${p} me regarde ?`, sa > 20 ? `${Il(c)} regarde tout le monde comme ça. ${Il(c)} est myope.` : '[oui]J\'ai vu. C\'est louche.'],
         [`${p} ${MANIES[c.ame.manie].il}. Tu trouves ça normal, toi ?`, sa > 15 ? '[/joie]Moi, ça me plaît.' : '[non]Pas vraiment.'],
         si(h.ame.liens[c.id] && h.ame.liens[c.id].raison, [`Je n'ai pas oublié ${h.ame.liens[c.id] && h.ame.liens[c.id].raison}.`, `Avec ${p} ? C'était il y a longtemps.`, '[bras/colere]Pas dans ma tête.'])
       ];
       const neutre = [
         [`${p} ${MANIES[c.ame.manie].il}. Tu étais au courant ?`, '[/surprise]Ça explique beaucoup de choses.'],
-        [`Qu'est-ce que tu penses de ${p} ?`, sa > 20 ? `[/joie]Du bien.` : sa < -20 ? '[/colere]Rien de bon.' : `[hausse]${Il(c)} existe.`],
+        [`Qu'est-ce que tu penses ${de_(p)} ?`, sa > 20 ? `[/joie]Du bien.` : sa < -20 ? '[/colere]Rien de bon.' : `[hausse]${Il(c)} existe.`],
         [`${p} a encore ${choisir(['perdu son chapeau', 'parlé à son ombre', 'mis ses chaussures à l\'envers', 'dormi dans le foin', 'mangé debout'])}.`, `[rire]Du ${p} tout craché.`],
         si(c.oeil && c.oeil > G.temps, [`Tu as vu l'œil ${de_(p)} ?`, '[/surprise]Une porte ?', '[rire]Une porte avec des poings.']),
         si(c.conjoint && G.habs.get(c.conjoint), [`${p} et ${G.habs.get(c.conjoint) ? G.habs.get(c.conjoint).prenom : ''}, tu y croyais, toi ?`, '[hausse]Non. Et regarde-les.', '[/joie]On dirait deux chaussettes.']),
@@ -312,7 +313,7 @@ const Paroles = (() => {
       return conv('deuil', '😢', `${h.prenom} console ${a.prenom}`, varie('deu', [
         ['[calin]Je suis là.', `[/tristesse]${p} aurait ri de me voir comme ça.`, `Alors ris un peu. Pour ${lui(m)}.`],
         ['Tu veux en parler ?', '[non/tristesse]Non.', '[calin]Alors on se tait ensemble.'],
-        [`J'ai pensé à ${p}, ce matin.`, '[/tristesse]Moi, je n\'arrête pas.', `Raconte-moi quelque chose de ${lui(m)}.`, m.ame && m.ame.manie ? `[/joie]${Il(m)} ${passe(MANIES[m.ame.manie].il)}. Tu te rends compte ?` : '[/joie]Son rire. On l\'entendait d\'ici.'],
+        [`J'ai pensé à ${p}, ce matin.`, '[/tristesse]Moi, je n\'arrête pas.', `Raconte-moi quelque chose ${de_(lui(m))}.`, m.ame && m.ame.manie ? `[/joie]${Il(m)} ${passe(MANIES[m.ame.manie].il)}. Tu te rends compte ?` : '[/joie]Son rire. On l\'entendait d\'ici.'],
         ['Tu as mangé ?', `[/tristesse]J'ai mis l'assiette ${de_(p)}, hier soir. Par habitude.`, '[calin]Laisse-la encore un peu.']
       ]), () => { a.deuil *= 0.6; a.humeur = Math.min(100, a.humeur + 12); Ame.attacher(a, h, 16); Ame.attacher(h, a, 6); if (chance(0.4)) Ame.souvenir(a, 'console', `${h.prenom} est ${G_(h, 'resté', 'restée')} près de moi quand ça n'allait pas.`, 6, { qui: h.id }); });
     },
@@ -478,6 +479,34 @@ const Paroles = (() => {
       ]), () => { Ame.attacher(h, a, 5); Ame.attacher(a, h, 5); h.humeur = Math.min(100, h.humeur + 5); a.humeur = Math.min(100, a.humeur + 5); });
     },
 
+    // ce qu'on vient d'inventer, et ce qu'on en pense
+    invention(h, a) {
+      const v = villageDe(h), d = v && v.dernierSavoir; if (!d || G.temps - d.t > AN * 2.5 || !SAV[d.id]) return null;
+      const s = SAV[d.id], n = Savoirs.nomMin(s, v.race), u = G.habs.get(d.par), p = u ? u.prenom : 'quelqu\'un', le_ = /^les /.test(n) ? 'les' : /^la /.test(n) ? 'la' : 'le';
+      if (u === h) return conv('invention', '💡', `${h.prenom} explique son invention à ${a.prenom}`, varie('inv1', [[`Tu veux que je te réexplique ${n} ?`, '[non]Non merci.', '[pointe/joie]Alors, d\'abord…'], ['[/fierte]C\'est moi qui ai eu l\'idée, tu sais.', 'Tu me l\'as dit hier.', '[/honte]Et avant-hier. Oui.'], ['Et si je m\'étais trompé' + E(h) + ' ?', 'Ça marche, non ?', '[/peur]Justement.']]));
+      if (u === a) return conv('invention', '💡', `${h.prenom} interroge ${a.prenom} sur son invention`, varie('inv2', [[`Comment ça t'est venu, ${n} ?`, '[hausse]Je cherchais ma chaussure.', '[/emerveille]Cherche plus souvent.'], ['[/emerveille]Et maintenant, tu vas inventer quoi ?', '[rire]Une sieste.'], [`Avant toi, on faisait comment ?`, 'Mal. Mais on ne le savait pas.']]));
+      return conv('invention', '💡', `parlent ${Savoirs.deNom(s, v.race)}`, varie('inv3', [[`Tu as vu ${n} ?`, 'Vu, oui. Compris, non.'], [`${maj(p)} a encore trouvé quelque chose.`, '[/peur]C\'est dangereux ?', `C'est ${n}.`, estVieux(a) ? '[bras]De mon temps, on s\'en passait.' : '[/joie]Il faut que je voie ça.'], ['Tout change si vite.', '[oui]Hier encore, on tapait sur des cailloux.', '[rire]Tu tapes encore sur des cailloux.'], [`${maj(n)}, tu crois que ça durera ?`, '[hausse]On a dit pareil du feu.'], aTrait(a, 'grincheux') ? [`Avec ${n}, on va gagner du temps.`, '[bras]Pour faire quoi ?', '…'] : null]));
+    },
+    armes(h, a) {
+      const o = h.eq && h.eq.arme; if (!o || h.metier !== 'soldat') return null; const n = Equipement.nomObjet(h, 'arme', o, true), v = villageDe(h);
+      return conv('armes', '⚔️', `${h.prenom} parle de son arme`, varie('arm', [
+        si(o.nom, [`[/fierte]Je te présente « ${o.nom} ».`, 'Tu as donné un nom à ' + n + ' ?', '[hausse]Tu as bien donné un nom à ta chèvre.']),
+        si(o.hist && o.hist.length > 1, [`Avant moi, ${o.hist && o.hist[0] ? o.hist[0].nom : ''} portait cette arme.`, 'Et tu y penses ?', '[tete]À chaque fois que je la prends.']),
+        si(o.par, [`C'est ${(o.par || '').split(' ')[0]} qui me l'a forgée.`, 'Elle est belle.', '[/tristesse]Oui. C\'est dommage, une belle chose qui sert à ça.']),
+        ['[tete]Des fois, je la regarde et je me demande.', 'Quoi ?', h.tues ? '[/tristesse]Comment il s\'appelait.' : '[/peur]Si j\'en serai capable.'],
+        si(h.eq.armure && h.eq.armure.r >= 2, ['[/fierte]Avec ça sur le dos, rien ne m\'arrive.', 'Tu ne peux plus te gratter.', '[/tristesse]Je sais. Aide-moi.']),
+        si(v && v.voie === 'lame', ['[poing/fierte]On est prêts.', 'Prêts à quoi ?', '[hausse]Je ne sais pas. Mais prêts.'])
+      ]));
+    },
+    murs(h, a) {
+      const v = villageDe(h); if (!v || !v.enceinte) return null; const n = Defenses.nomMur(v, Math.max(1, Savoirs.rang(v, 'mur'))), f = v.enceinte.finie, vert = v.race === 'sylvain';
+      return conv('murs', '🧱', 'parlent des murs', varie('mur', [
+        si(f, ['On dort mieux, derrière un mur.', 'On voit moins loin, aussi.', '…', '+On ne peut pas tout avoir.']), si(f, ['Le mur nous protège.', 'De quoi ?', '[hausse]De ce qu\'il y a derrière.', 'Et derrière, ils disent pareil ?']),
+        si(!f, [vert ? 'La haie pousse bien.' : 'Le mur avance bien.', vert ? 'Je lui ai parlé.' : 'J\'ai porté douze pierres.', '[rire]Et moi, j\'ai compté.']), si(v.attaques > 0.5, ['[/peur]La porte tiendra, cette fois ?', 'On a doublé les planches.', '[/peur]Et eux, ils ont doublé quoi ?']),
+        si(!f, ['Encore combien ?', `Il en reste ${Defenses.aFaire(v)}.`, '[/surprise]Tu as compté ?', '[tete]Je les rêve.'])
+      ]));
+    },
+
     chef(h, a) {
       const v = villageDe(h); if (!v || v.chef !== a.id) return null;
       const sans = !h.maison;
@@ -503,6 +532,8 @@ const Paroles = (() => {
         ['Est-ce que je vais mourir ?', 'Oui.', '[/peur]Quand ?', '[calin]Pas avant le dîner. Ni mille autres.'],
         ['Qui habite dans le ciel ?', 'Quelqu\'un qui nous regarde.', 'Et il s\'ennuie pas ?', '[rire/joie]Pas avec toi.'],
         ['Pourquoi il pleut ?', 'Pour que tu prennes un bain.', '[/colere]C\'est pas juste.'],
+        si(villageDe(h) && villageDe(h).enceinte, ['Pourquoi il y a un mur ?', 'Pour que le loup reste dehors.', 'Et si c\'est un loup gentil ?', '[rire]On lui ouvrira la porte.']),
+        si(a.metier === 'soldat' && a.eq && a.eq.arme, ['Je peux toucher ton arme ?', '[non]Non.', 'Je peux la regarder très fort ?', '[oui/joie]Ça, oui.']),
         ['Les poissons, ils savent qu\'ils sont mouillés ?', '…', '+[hausse]Demande-leur doucement.'],
         ['C\'est quoi, demain ?', 'C\'est aujourd\'hui, mais plus tard.', '[/surprise]Encore ?!'],
         ['Pourquoi tu as des lignes sur le front ?', 'Une par bêtise.', '[/fierte]Combien c\'est moi ?', '[rire/joie]Toutes.'],
@@ -541,6 +572,8 @@ const Paroles = (() => {
         ['J\'ai une dent qui bouge.', '[/emerveille]FAIS VOIR.', '[/fierte]C\'est deux pommes pour regarder.'],
         si(s === 3, ['Tire la langue !', '[/joie]Bleuh… Ça a goût de rien.', '[rire/joie]C\'est de la neige !']),
         si(v && v.nomCiel, ['Tu crois qu\'il nous voit, là-haut ?', '[coucou/joie]COUCOU !', '[/emerveille]Un nuage a bougé !']),
+        si(v && Savoirs.sait(v, 'ecole') && G.bats.has(v.ecole), ['Tu as appris quoi, à l\'école ?', 'Que deux et deux font quatre.', '[/surprise]Toujours ?', '[hausse]Pour l\'instant.']),
+        si(v && Savoirs.sait(v, 'ballon'), ['Un jour, je monterai dans le ballon.', 'Et tu feras quoi, là-haut ?', '[/joie]Je ferai coucou à tout le monde. Même aux ennemis.']),
         ['On fait un club ?', 'Un club de quoi ?', '[/fierte]De nous deux.', '[/joie]Je veux être chef.'],
         ['J\'ai vu un fantôme.', '[/peur]Où ?', '[pointe]Là. Ah non, c\'est mon oncle.'],
         ['Je sais siffler avec mon coude.', '[/surprise]Montre !', '…', '+[/honte]Ça marche mieux le matin.'],
@@ -607,6 +640,9 @@ const Paroles = (() => {
       if (s > -18) {
         p('banalites', 3); p('metier', 2.4); p('manie', 1.6); p('blague', aTrait(h, 'joyeux') ? 5 : 1.6); p('proverbe', h.ame.manie === 'proverbes' ? 14 : aTrait(h, 'sage') ? 3 : 0.6);
         p('reve', s > 10 ? 3.6 : 0.8); p('souvenir', s > 5 ? 3 : 0.8); p('nouvelle', aTrait(h, 'bavard') ? 9 : 5); p('ragot', aTrait(h, 'bavard') ? 6 : 3.2);
+        const vv = villageDe(h);
+        if (vv && vv.dernierSavoir && G.temps - vv.dernierSavoir.t < AN * 2.5) p('invention', 5); if (h.metier === 'soldat') p('armes', 3.5); if (vv && vv.enceinte) p('murs', vv.enceinte.finie ? 1.2 : 3);
+        if (h.ame.esprit && h.ame.esprit.souci && s > 4) p('conseil', aTrait(a, 'sage') || estVieux(a) ? 24 : 15);
         p('ciel', 0.9 + h.ame.foi * 0.02 + (h.ame.voix ? 3 : 0) + G.vie.ciel.recent * 3); p('guerre', 5); p('faim', 7); p('bebe', 4); p('chef', 6);
         if (estVieux(h)) p('vieux', 7);
       }

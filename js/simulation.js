@@ -46,6 +46,7 @@ function pasSimulation() {
   majHabitants(TICK);
   majAmes(TICK);
   majAnimaux(TICK);
+  majEngins(TICK);
   majProjectiles(TICK);
   majVillages(TICK);
   majRoyaumes(TICK);

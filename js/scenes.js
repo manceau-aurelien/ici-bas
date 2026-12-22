@@ -17,7 +17,7 @@ const Scenes = (() => {
   // au travail, on ne se laisse pas déranger trop souvent (sinon les greniers se vident)
   const AU_TRAVAIL = new Set(['couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'construire', 'patrouiller', 'entrainer', 'prier']);
   // pour ses propres noces, on lâche tout, même le panier
-  const convocable = u => !!u && !u.mort && !u.dedans && !u.dansBateau && !u.tenu && !u.groupe && !u.ordre && !(u.tache && ['combattre', 'fuir', 'nager', 'eteindre', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau', 'ecouteCiel'].includes(u.tache.type));
+  const convocable = u => !!u && !u.mort && !u.dedans && !u.dansBateau && !u.tenu && !u.groupe && !u.ordre && !(u.tache && ['combattre', 'fuir', 'nager', 'eteindre', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau', 'invention', 'ecouteCiel', 'assemblee'].includes(u.tache.type));
   const oisif = u => !u.tache || !AU_TRAVAIL.has(u.tache.type);
   const derangeable = u => { const d = G.temps - (u._derange || -99); return oisif(u) ? d > 5 || d < 0 : d > JOUR * 1.3 || d < 0; };
   const sceneDe = v => actives.find(s => s.vil === v.id);
@@ -96,7 +96,7 @@ const Scenes = (() => {
 
   // la tâche commune à tous ceux qui participent
   const ACTES = {
-    noce: s => 'assiste au mariage ' + de_(s.noms), adieu: s => 'dit adieu à ' + s.noms, veillee: s => 'écoute la veillée', berceau: s => 'vient voir le bébé'
+    noce: s => 'assiste au mariage ' + de_(s.noms), adieu: s => 'dit adieu à ' + s.noms, veillee: s => 'écoute la veillée', berceau: s => 'vient voir le bébé', invention: s => 'découvre ' + s.noms, assemblee: s => 'écoute ' + s.noms
   };
   function tacheScene(h, t) {
     const s = actives.find(x => x.id === t.scene);
@@ -242,6 +242,28 @@ const Scenes = (() => {
   }
   const scoreConteur = u => (estVieux(u) ? 6 : 0) + (aTrait(u, 'bavard') ? 4 : 0) + (aTrait(u, 'sage') ? 4 : 0) + (u.metier === 'pretre' ? 3 : 0) + (u.ame && u.ame.manie === 'exagere' ? 5 : 0) + (u.ame && u.ame.manie === 'proverbes' ? 2 : 0) + alea() * 6;
 
+  // ---------- quelqu'un montre ce qu'il a trouvé ----------
+  function invention(v, h, sv) {
+    const inv = invites(v, 7, [h.id], u => (estEnfant(u) ? 14 : 0) + (oisif(u) ? 20 : 0) + (aTrait(u, 'curieux') ? 25 : 0) + (v.chef === u.id ? 15 : 0) + alea() * 15);
+    if (inv.length < 2) return false;
+    const x = v.x - (v.niveau < 2 ? 0 : 0.4), y = v.y + (v.niveau < 2 ? 1.3 : 1.6), pl = places(x, y + 0.3, inv.length, 1.25), n = Savoirs.nomMin(sv, v.race);
+    const gens = [{ id: h.id, x, y, role: 'inventeur' }]; inv.forEach((u, k) => gens.push({ id: u.id, x: pl[k].x, y: pl[k].y, role: 'public' }));
+    const boum = ['poudre', 'mousquet', 'canon', 'fusil'].includes(sv.id);
+    lancer({
+      type: 'invention', vil: v.id, x, y, noms: n, principaux: [h.id], gens, patience: 18, actes: { inventeur: 'montre son invention' }, savoir: sv.id,
+      pose: (s, u, t) => t.role === 'inventeur' ? 'parle' : 'idle',
+      debut: () => aVoir(x, y, [h.id], `${h.prenom} montre ${n} au village.`, 5.5),
+      script: [
+        [1.6, () => replique(h, choisir(['[saute/joie/crie]J\'AI TROUVÉ !', '[bras_haut/joie/crie]VENEZ VOIR !', '[saute/fierte/crie]ÇA MARCHE !']))],
+        [2, () => replique(h, '[pointe/fierte]' + sv.d)],
+        [1.4, s => { if (boum) { Effets.ajouter('explosion', x + 1.1, y - 0.2, { r: 1 }); Effets.ajouter('fumee', x + 1.1, y - 0.4, { n: 12 }); Effets.secousse(0.7); Son.jouer('canon', x, y); for (const u of presents(s, 'public')) { Ame.geste(u, 'peur', 1.5); Ame.emouvoir(u, 'peur', 3); } } else Effets.ajouter('etoiles', x, y - 0.6, { n: 14, r: 0.7 }); }],
+        [2, s => { const l = presents(s, 'public').filter(u => sv.r !== 'Je suis là, tu sais.' || estAdulte(u)); return l.length ? replique(choisir(l), sv.r) : ''; }],
+        [1.8, s => { for (const u of presents(s, 'public')) { Ame.geste(u, chance(0.7) ? 'applaudit' : 'saute', 1.7); Ame.emouvoir(u, 'emerveille', 5); Ame.attacher(u, h, 4); if (chance(0.35)) Ame.souvenir(u, 'fete', `J'étais là quand ${h.prenom} a montré ${n}.`, 5, { qui: h.id }); } Effets.ajouter('confettis', x, y - 1, { n: 14 }); }]
+      ]
+    });
+    return true;
+  }
+
   // ---------- on présente le bébé ----------
   function berceau(v, bebe) {
     const mere = G.habs.get(bebe.mere), pere = G.habs.get(bebe.pere);
@@ -272,14 +294,14 @@ const Scenes = (() => {
   }
 
   // ================= ce qui se décide au village, une fois par seconde =================
-  const attentes = { noces: [], deuils: [], bebes: [] };
+  const attentes = { noces: [], deuils: [], bebes: [], idees: [] };
   function prevoir(type, x) { const l = attentes[type]; if (l.length < 12) l.push(Object.assign({ t: G.temps }, x)); }
   function majVillageVivant(v) {
     if (sceneDe(v)) return;
     const hj = heureJour(), r = G.roys.get(v.roy);
     const jourOk = hj > 0.27 && hj < 0.72 && v.feux === 0 && v.fete <= 0;
     if (jourOk) {
-      for (const [nom, delai, f] of [['deuils', JOUR * 2.5, x => { const m = G.morts.get(x.id); return m && adieu(v, m); }], ['noces', JOUR * 3, x => { const a = G.habs.get(x.a), b = G.habs.get(x.b); return a && b && a.conjoint === b.id && convocable(a) && convocable(b) && noce(v, a, b); }], ['bebes', JOUR * 1.6, x => { const b = G.habs.get(x.id); return b && berceau(v, b); }]]) {
+      for (const [nom, delai, f] of [['deuils', JOUR * 2.5, x => { const m = G.morts.get(x.id); return m && adieu(v, m); }], ['noces', JOUR * 3, x => { const a = G.habs.get(x.a), b = G.habs.get(x.b); return a && b && a.conjoint === b.id && convocable(a) && convocable(b) && noce(v, a, b); }], ['bebes', JOUR * 1.6, x => { const b = G.habs.get(x.id); return b && berceau(v, b); }], ['idees', JOUR * 1.8, x => { const h = G.habs.get(x.id); return h && convocable(h) && invention(v, h, SAV[x.s]); }]]) {
         const l = attentes[nom];
         for (let k = 0; k < l.length; k++) {
           if (G.temps - l[k].t > delai || l[k].t > G.temps + 1) { l.splice(k--, 1); continue; }
@@ -384,14 +406,14 @@ const Scenes = (() => {
     if (doucement(h, 200)) {
       Ame.verifierReve(h);
       const j = Math.floor(G.temps / JOUR);
-      if (a.jour !== j) { a.jour = j; Ame.jour(h); }
+      if (a.jour !== j) { a.jour = j; Ame.jour(h); try { Esprit.jour(h); } catch (e) { erreurSim('esprit', e); } }
     }
     if (h.dedans || h.dansBateau || h.tenu) return;
     const vu = Effets.vu(h.x, h.y);
     // on se croise : un signe, un mot
-    if ((!h._salut || G.temps - h._salut > 9 || h._salut > G.temps) && h.anim !== 'dort' && h.anim !== 'pleure' && (h.marche || (h.tache && h.tache.type === 'repos')) && !(h.tache && (h.tache.type === 'fuir' || h.tache.type === 'combattre' || h.tache.type === 'assaut' || h.tache.type === 'discussion'))) {
+    if ((!h._salut || G.temps - h._salut > 9 || h._salut > G.temps) && h.anim !== 'dort' && h.anim !== 'pleure' && !h.ordre && (h.marche || (h.tache && h.tache.type === 'repos')) && !(h.tache && (h.tache.type === 'fuir' || h.tache.type === 'combattre' || h.tache.type === 'assaut' || h.tache.type === 'discussion'))) {
       let qui = null;
-      Spatial.autour(h.x, h.y, 1.5, u => { if (u !== h && u.race && u.ame && !estBebe(u) && u.anim !== 'dort' && u.vil && !(u.tache && u.tache.type === 'discussion')) { qui = u; if (Ame.parente(h, u) || Math.abs(Ame.sentiment(h, u)) > 40) return false; } });
+      Spatial.autour(h.x, h.y, 1.5, u => { if (u !== h && u.race && u.ame && !u.ordre && !estBebe(u) && u.anim !== 'dort' && u.vil && !(u.tache && u.tache.type === 'discussion')) { qui = u; if (Ame.parente(h, u) || Math.abs(Ame.sentiment(h, u)) > 40) return false; } });
       if (qui) {
         h._salut = G.temps;
         const s = Ame.sentiment(h, qui), p = Ame.parente(h, qui), w = qui.x > h.x ? 1 : -1;
@@ -417,13 +439,13 @@ const Scenes = (() => {
     }
   }
 
-  return { actives, libre, engager, lancer, replique, majAmes, prevoir, bagarre, tacheDeVie, tacheDeNuit, jeuDeVie, tacheScene, presents, sceneDe, veillee, noce, adieu, berceau, attentes };
+  return { actives, libre, engager, lancer, replique, invites, places, majAmes, prevoir, bagarre, tacheDeVie, tacheDeNuit, jeuDeVie, tacheScene, presents, sceneDe, veillee, noce, adieu, berceau, attentes };
 })();
 function majAmes(dt) { Scenes.majAmes(dt); }
 
 // ================= les nouvelles tâches =================
 Object.assign(TACHES, {
-  noce: Scenes.tacheScene, adieu: Scenes.tacheScene, veillee: Scenes.tacheScene, berceau: Scenes.tacheScene,
+  noce: Scenes.tacheScene, adieu: Scenes.tacheScene, veillee: Scenes.tacheScene, berceau: Scenes.tacheScene, invention: Scenes.tacheScene,
 
   // chercher quelqu'un à qui parler : d'abord ceux qui comptent, ou ceux qui vont mal
   bavarder(h, t) {
@@ -432,6 +454,7 @@ Object.assign(TACHES, {
     Spatial.autour(h.x, h.y, 9, u => {
       if (u === h || !u.race || !u.ame || estEnfant(u) !== estEnfant(h) || !Scenes.libre(u)) return;
       if (u.tache && !['flaner', 'repos', 'jouer', 'contempler', 'attrouper'].includes(u.tache.type) && !chance(0.06)) return;
+      if (Esprit.but(h, 'eviter', u.id)) return;
       const s = Ame.sentiment(h, u);
       const n = -dist2(u.x, u.y, h.x, h.y) * 0.8 + (h.amour && h.amour.id === u.id ? 45 : 0) + (u.deuil > 0 ? 35 : 0) + (u.malade > 0 ? 12 : 0) + (s > 0 ? s * 0.35 : aTrait(h, 'bagarreur') || h.race === 'orque' ? -s * 0.25 : s * 0.25) + alea() * 14;
       if (n > best) { best = n; ami = u; }
@@ -465,7 +488,7 @@ Object.assign(TACHES, {
       if (!t.conv) { finTache(a); return true; }
       t.titreCourt = 'discute avec ' + h.prenom;
       a.tache.titre = 1; a.tache.titreCourt = t.titreCourt;
-      const f = { demande: 5, dispute: 3, pardon: 3, deuil: 3, reve: 2.5, cour: 2.5, question: 2, souvenir: 2, gamins: 2, nouvelle: 1.8, bebe: 1.5, ciel: 2 }[t.conv.s] || 1;
+      const f = { message: 5, verifier: 5, refus: 3.4, avertir: 2.6, conseil: 2.4, reconfort: 2, demande: 5, dispute: 3, pardon: 3, deuil: 3, reve: 2.5, cour: 2.5, question: 2, souvenir: 2, gamins: 2, nouvelle: 1.8, bebe: 1.5, ciel: 2 }[t.conv.s] || 1;
       const ti = t.conv.titre; // « parlent du travail » demande un sujet, « Emma console Paul » l'a déjà
       aVoir(h.x, h.y, [h.id, a.id], (/^(parlent|se |s'|font)/.test(ti) ? `${h.prenom} et ${a.prenom} ${ti}` : premiereMaj(ti)) + '.', f);
     }
@@ -494,7 +517,7 @@ Object.assign(TACHES, {
     const suiteAmour = demande ? '' : finDiscussion(h, a);
     if (demande) { finTache(a); finTache(h); marier(h, a); return false; }
     if (suiteAmour === 'demande') { finTache(a); finTache(h); a.tache = { type: 'discussion', t: 0, ami: h.id, passif: true, cour: true }; h.tache = { type: 'discussion', t: 0, ami: a.id, cour: true, demande: true }; return false; }
-    if (suite === 'bagarre') { Scenes.bagarre(h, a); return false; }
+    if (suite === 'bagarre' && !Esprit.jurePaix(h) && !Esprit.jurePaix(a)) { Scenes.bagarre(h, a); return false; }
     finTache(a);
     return true;
   },
@@ -517,7 +540,7 @@ Object.assign(TACHES, {
         const perdant = forceAttaque(h) < forceAttaque(a) ? h : a, gagnant = perdant === h ? a : h;
         for (const x of [h, a]) { x.pv = Math.max(Math.min(x.pv, x.pvMax * 0.3), x.pv - (x === perdant ? 5 : 2)); x.oeil = G.temps + JOUR * (x === perdant ? 2 : 0.7); }
         Recits.courir('bagarre', perdant, gagnant);
-        ajouterBio(perdant, `A pris une raclée de ${nomComplet(gagnant)}. Œil au beurre noir.`);
+        ajouterBio(perdant, `A pris une raclée ${de_(nomComplet(gagnant))}. Œil au beurre noir.`);
         Ame.souvenir(perdant, 'dispute', `${gagnant.prenom} m'a mis un œil au beurre noir.`, -6, { qui: gagnant.id });
         const sage = [...(villageDe(h) ? villageDe(h).membres : [])].map(id => G.habs.get(id)).find(u => u && u !== h && u !== a && u.tache && u.tache.type === 'attrouper' && (aTrait(u, 'sage') || aTrait(u, 'pacifique') || estVieux(u)));
         finTache(a); finTache(h);

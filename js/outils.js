@@ -88,7 +88,7 @@ function rgba(c, a) { const A = rgbDe(c); return `rgba(${A[0]},${A[1]},${A[2]},$
 function accord(n, sing, plur) { return n + ' ' + (n > 1 ? (plur || sing + 's') : sing); }
 function genre(h, m, f) { return h && h.sexe === 'f' ? f : m; }
 // « de » ou « d' » devant un nom : d'Emma, de Pierre
-const voyelle = s => /^[AEIOUYÉÈÊÂÎÔŒaeiouyéèêâîôœ]/.test(s || '');
+const voyelle = s => /^([AEIOUYÉÈÊÂÎÔŒaeiouyéèêâîôœ]|H(ector|él|enri|ort|ugo|ubert|ervé|onor|ippo|yac))/.test(s || ''); // h muet : d'Hector, mais de Hautbourg
 const de_ = s => (voyelle(s) ? 'd\'' : 'de ') + s;
 const qu_ = s => (voyelle(s) ? 'qu\'' : 'que ') + s;
 const ans = n => n + (n > 1 ? ' ans' : ' an');
@@ -96,5 +96,5 @@ function premiereMaj(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
 
 // Effets visuels et sons : remplacés par rendu.js et son.js (vides sans écran, pour les essais)
 // vu : quelqu'un regarde-t-il d'assez près pour lire ? tempo : combien de temps une phrase doit rester ; parler : afficher une bulle ; rayon : un rai de lumière
-const Effets = { ajouter() {}, texte() {}, secousse() {}, vu() { return false; }, parler() {}, rayon() {}, tempo: 1 };
+const Effets = { ajouter() {}, texte() {}, secousse() {}, vu() { return false; }, parler() {}, rayon() {}, photo() {}, tempo: 1 };
 const Son = { jouer() {}, voix() {} };

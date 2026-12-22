@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ici-Bas · un petit monde à regarder vivre</title>
 <link rel="icon" href="icone.svg">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <canvas id="ecran"></canvas>
@@ -24,6 +24,7 @@
   <div class="bloc boutons">
     <button id="btnFlaner" title="Flâner : la caméra va voir ce qui se passe (V)">🎬<span>Flâner</span></button>
     <button data-fen="prieres" title="Les prières qu'on t'adresse (P)">🙏<span>Prières</span><b id="nbPrieres" class="cache"></b></button>
+    <button data-fen="evolution" title="L'évolution des villages : savoirs, armes, murs, album (E)">💡<span>Évolution</span></button>
     <button data-fen="chronique" title="Chronique du monde">📜<span>Chronique</span></button>
     <button data-fen="royaumes" title="Royaumes">👑<span>Royaumes</span></button>
     <button data-fen="favoris" title="Tes favoris">⭐<span>Favoris</span></button>
@@ -57,7 +58,7 @@
   <div class="carte-accueil">
     <h1>Ici-Bas</h1>
     <p class="sous-titre">Un petit monde à regarder vivre</p>
-    <p class="intro">Façonne une île, fais-y naître des peuples, puis regarde-les bâtir, s'aimer, vieillir, se quereller… Chaque habitant a un nom, une famille, un rêve, des souvenirs et des choses à dire. Approche-toi pour les écouter. Parle-leur : ils te répondront.</p>
+    <p class="intro">Façonne une île, fais-y naître des peuples, puis regarde-les bâtir, s'aimer, vieillir, se quereller… Chaque habitant a un nom, une famille, un rêve, des souvenirs et des choses à dire. Approche-toi pour les écouter. Parle-leur avec tes mots : ils te comprennent, pèsent le pour et le contre, et ce que tu dis peut changer leur vie.</p>
     <div id="choixAccueil">
       <button id="btnContinuer" class="grand cache">Continuer mon monde</button>
       <div class="options-monde">
@@ -80,33 +81,40 @@
 <div id="chargement" class="cache"><div>Le monde se forme…</div></div>
 <input type="file" id="fichierImport" accept=".icibas,.json" class="cache">
 
-<script src="js/outils.js?v=3"></script>
-<script src="js/noms.js?v=3"></script>
-<script src="js/etat.js?v=3"></script>
-<script src="js/monde.js?v=3"></script>
-<script src="js/chemins.js?v=3"></script>
-<script src="js/nature.js?v=3"></script>
-<script src="js/batiments.js?v=3"></script>
-<script src="js/habitants.js?v=3"></script>
-<script src="js/animaux.js?v=3"></script>
-<script src="js/villages.js?v=3"></script>
-<script src="js/royaumes.js?v=3"></script>
-<script src="js/ame.js?v=3"></script>
-<script src="js/paroles.js?v=3"></script>
-<script src="js/recits.js?v=3"></script>
-<script src="js/ciel.js?v=3"></script>
-<script src="js/scenes.js?v=3"></script>
-<script src="js/oreille.js?v=3"></script>
-<script src="js/simulation.js?v=3"></script>
-<script src="js/pouvoirs.js?v=3"></script>
-<script src="js/dessin-terrain.js?v=3"></script>
-<script src="js/dessin-sprites.js?v=3"></script>
-<script src="js/dessin-persos.js?v=3"></script>
-<script src="js/dessin-vie.js?v=3"></script>
-<script src="js/rendu.js?v=3"></script>
-<script src="js/son.js?v=3"></script>
-<script src="js/sauvegarde.js?v=3"></script>
-<script src="js/interface.js?v=3"></script>
-<script src="js/jeu.js?v=3"></script>
+<script src="js/outils.js?v=5"></script>
+<script src="js/noms.js?v=5"></script>
+<script src="js/etat.js?v=5"></script>
+<script src="js/monde.js?v=5"></script>
+<script src="js/chemins.js?v=5"></script>
+<script src="js/nature.js?v=5"></script>
+<script src="js/batiments.js?v=5"></script>
+<script src="js/habitants.js?v=5"></script>
+<script src="js/animaux.js?v=5"></script>
+<script src="js/villages.js?v=5"></script>
+<script src="js/royaumes.js?v=5"></script>
+<script src="js/ame.js?v=5"></script>
+<script src="js/paroles.js?v=5"></script>
+<script src="js/recits.js?v=5"></script>
+<script src="js/ciel.js?v=5"></script>
+<script src="js/scenes.js?v=5"></script>
+<script src="js/langue.js?v=5"></script>
+<script src="js/esprit.js?v=5"></script>
+<script src="js/actes.js?v=5"></script>
+<script src="js/oreille.js?v=5"></script>
+<script src="js/savoirs.js?v=5"></script>
+<script src="js/defenses.js?v=5"></script>
+<script src="js/simulation.js?v=5"></script>
+<script src="js/pouvoirs.js?v=5"></script>
+<script src="js/dessin-terrain.js?v=5"></script>
+<script src="js/dessin-sprites.js?v=5"></script>
+<script src="js/dessin-ages.js?v=5"></script>
+<script src="js/dessin-persos.js?v=5"></script>
+<script src="js/dessin-vie.js?v=5"></script>
+<script src="js/rendu.js?v=5"></script>
+<script src="js/son.js?v=5"></script>
+<script src="js/sauvegarde.js?v=5"></script>
+<script src="js/fenetre-savoirs.js?v=5"></script>
+<script src="js/interface.js?v=5"></script>
+<script src="js/jeu.js?v=5"></script>
 </body>
 </html>

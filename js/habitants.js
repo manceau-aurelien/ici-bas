@@ -164,8 +164,10 @@ function rendement(h) {
   if (estVieux(h)) r *= 0.7;
   if (h.heros) r *= 1.3;
   r *= 0.75 + h.humeur / 250;
+  r *= Esprit.savoirFaire(h); // on fait mieux ce qu'on fait depuis longtemps
   const v = villageDe(h);
-  if (v) r *= 1 + Math.min(0.35, (v.res.outils || 0) * 0.02);
+  r *= 1 + Equipement.rangDe(h, 'outil') * 0.09;
+  if (v) { r *= 1 + Math.min(0.2, (v.res.outils || 0) * 0.02); if (Savoirs.sait(v, 'vapeur') && G.bats.has(v.atelier)) r *= 1.12; }
   if (h.malade) r *= 0.6;
   return r;
 }
@@ -179,6 +181,8 @@ function vitesse(h) {
   if (h.faim > 0.85) v *= 0.8;
   if (h.malade) v *= 0.75;
   if (h.porte) v *= 0.85;
+  const vl = G.vils.get(h.vil);
+  if (vl && vl.savoirs && vl.savoirs.roues) { const i = caseDe(h.x, h.y); if (i >= 0 && M.terr[i] === vl.id && M.usure[i] > 0.45) v *= 1.16; }
   return v;
 }
 
@@ -237,6 +241,10 @@ function deplacer(h, dt, facteur = 1) {
   if (ch && ch.etat === 'ok' && ch.i < ch.pts.length) {
     const c = ch.pts[ch.i];
     if (!marchable(c) && !(ch.i === ch.pts.length - 1 && ch.proche)) { Chemins.demander(h, ch.tx, ch.ty, ch.proche); return; }
+    if (M.mur[c] && Defenses.fermee(h, c)) { // la porte d'un ennemi : on l'enfonce, ou on renonce
+      if (h.metier === 'soldat' || h.ordre) { if (!h.tache || h.tache.type !== 'briser') { finTache(h); h.tache = { type: 'briser', t: 0, case: c }; } } else h.ch.etat = 'echec';
+      return;
+    }
     tx = (c % M.W) + 0.5 + h.ox; ty = ((c / M.W) | 0) + 0.5 + h.oy;
     const d = Math.hypot(tx - h.x, ty - h.y);
     const pas = vitesse(h) * facteur * dt / Math.max(0.55, coutCase(caseDe(h.x, h.y) >= 0 && marchable(caseDe(h.x, h.y)) ? caseDe(h.x, h.y) : c) * 0.85);
@@ -252,6 +260,8 @@ function deplacer(h, dt, facteur = 1) {
     const f = h.cibleFine;
     const d = Math.hypot(f.x - h.x, f.y - h.y);
     const pas = vitesse(h) * facteur * dt;
+    const cm = d > 0 ? caseDe(h.x + (f.x - h.x) / d * Math.min(d, 0.35), h.y + (f.y - h.y) / d * Math.min(d, 0.35)) : -1; // on ne traverse pas un mur
+    if (cm >= 0 && M.mur[cm] && (M.bloc[cm] || Defenses.fermee(h, cm)) && cm !== caseDe(h.x, h.y)) { h.cibleFine = null; return; }
     if (d <= pas) { h.x = f.x; h.y = f.y; }
     else { h.x += (f.x - h.x) / d * pas; h.y += (f.y - h.y) / d * pas; if (Math.abs(f.x - h.x) > 0.02) h.dir = f.x > h.x ? 1 : -1; }
     h.pasAnim += pas * 7;
@@ -281,9 +291,9 @@ function majHabitant(h, dt) {
   // besoins
   h.faim = Math.min(1, h.faim + dt / (JOUR * 1.9) * (aTrait(h, 'gourmand') ? 1.25 : 1) * (a < 4 ? 0.5 : 1));
   if (h.faim >= 1) { h.pv -= dt * 0.35; if (chance(dt * 0.3)) bulle(h, '🍖'); }
-  else if (h.pv < h.pvMax) h.pv = Math.min(h.pvMax, h.pv + dt * 0.15);
+  else if (h.pv < h.pvMax) h.pv = Math.min(h.pvMax, h.pv + dt * (Savoirs.sait(villageDe(h), 'medecine') ? 0.28 : 0.15));
   if (h.malade > 0) {
-    h.malade -= dt; h.pv -= dt * 0.12 * (aTrait(h, 'robuste') ? 0.5 : aTrait(h, 'fragile') ? 1.6 : 1);
+    h.malade -= dt * (Savoirs.sait(villageDe(h), 'medecine') ? 2 : 1); h.pv -= dt * 0.12 * (aTrait(h, 'robuste') ? 0.5 : aTrait(h, 'fragile') ? 1.6 : 1);
     if (h.malade <= 0) { h.malade = 0; ajouterBio(h, 'A guéri de la maladie.'); }
   }
   if (h.pv <= 0) { mourir(h, h.malade > 0 ? 'de la maladie' : h.faim >= 1 ? 'de faim' : 'de ses blessures'); return; }
@@ -359,7 +369,7 @@ function majHumeur(h) {
     if (r && r.guerres && r.guerres.length) cible -= 8;
   } else if (estAdulte(h)) cible -= 5;
   if (benedictionEn(caseDe(h.x, h.y)) > 1) cible += 25;
-  cible = clamp(cible, 0, 100);
+  cible = clamp(cible + Esprit.humeur(h), 0, 100);
   h.humeur += (cible - h.humeur) * 0.08;
 }
 
@@ -373,6 +383,12 @@ function choisirTache(h) {
   h.anim = '';
   // migration en cours
   if (h.groupe) { const g = G.groupes && G.groupes.get(h.groupe); if (g) { h.tache = g.chef === h.id ? { type: 'migrer', t: 0 } : { type: 'suivre', t: 0 }; return; } h.groupe = 0; }
+  // un soldat en campagne ne rentre ni dormir ni manger : les vivres suivent l'armée, tant qu'il tient debout
+  if (h.ordre && h.metier === 'soldat' && v && !enfant) {
+    ration(h, v);
+    if (h.faim < 0.9 && h.pv > h.pvMax * 0.3) { h.tache = tacheDeMetier(h, v); return; }
+    h.ordre = null;
+  }
   // fête au village
   if (v && v.fete > 0 && (hj > 0.74 || hj < 0.1) && !h.garde) { h.tache = { type: 'danser', t: 0, ang: alea() * Math.PI * 2 }; return; }
   // dormir
@@ -396,6 +412,9 @@ function choisirTache(h) {
     h.deuilDe = 0;
     if (tombe) { h.tache = { type: 'pleurer', t: 0, tombe: tombe.id }; return; }
   }
+  // ce qu'il a décidé, ce qu'on lui a demandé
+  const te = Esprit.tache(h, v, hj);
+  if (te) { h.tache = te; return; }
   // enfants
   if (enfant) { h.tache = choisirJeu(h); return; }
   // nomade sans village
@@ -409,6 +428,8 @@ function choisirTache(h) {
   if (vieux && chance(0.65)) {
     h.tache = chance(0.6) ? { type: 'repos', t: 0, duree: hasard(6, 12) } : { type: 'bavarder', t: 0 }; return;
   }
+  // loin de chez soi après une bataille : on rentre d'abord
+  if (h.metier === 'soldat' && dist2(h.x, h.y, v.x, v.y) > (v.rayon + 9) ** 2) { h.tache = { type: 'flaner', t: 0 }; return; }
   // ce qu'on a sur le cœur : prier, poursuivre son rêve, une attention pour quelqu'un
   const tv = Scenes.tacheDeVie(h, v, hj);
   if (tv) { h.tache = tv; return; }
@@ -421,12 +442,15 @@ function choisirTache(h) {
   if (aTrait(h, 'curieux') && chance(0.04)) { h.tache = { type: 'explorer', t: 0, phase: 'aller' }; return; }
   if (aTrait(h, 'paresseux') && chance(0.12)) { h.tache = { type: 'repos', t: 0, duree: hasard(4, 8), sieste: true }; return; }
   if (aTrait(h, 'pieux') && G.bats.has(v.temple) && chance(0.08)) { h.tache = { type: 'prier', t: 0 }; return; }
+  // une pièce m'attend à la forge
+  if (v.pret && v.pret.length && v.pret.some(p => p.hab === h.id) && !h.ordre) { h.tache = { type: 'recuperer', t: 0 }; return; }
   // travail
   const t = tacheDeMetier(h, v);
   if (t) { h.tache = t; return; }
   h.tache = { type: 'flaner', t: 0 };
 }
 
+function ration(h, v) { if (h.faim > 0.6 && v && v.res.nourriture >= 1) { v.res.nourriture -= 1; h.faim = 0.05; bulle(h, '🍖', 1.4); } }
 function tombeDe(id) {
   for (const o of G.objets.values()) if (o.type === 'tombe' && o.hab === id) return o;
   return null;
@@ -474,7 +498,10 @@ function tacheDeMetier(h, v) {
     case 'forgeron': return { type: 'forger', t: 0, phase: 'aller' };
     case 'pretre': return { type: 'prier', t: 0 };
     case 'soldat': {
-      if (h.ordre) return { type: 'assaut', t: 0 };
+      if (h.ordre) {
+        if (G.engins.size) for (const e of G.engins.values()) if (e.roy === v.roy && (e.nb || 0) < 3 && dist2(e.x, e.y, h.x, h.y) < 900 && !(e.serv && [...e.serv].filter(id => { const u = G.habs.get(id); return u && u.tache && u.tache.engin === e.id; }).length >= 3)) { (e.serv || (e.serv = new Set())).add(h.id); return { type: 'pousser', t: 0, engin: e.id }; }
+        return { type: 'assaut', t: 0 };
+      }
       return chance(0.5) ? { type: 'entrainer', t: 0 } : { type: 'patrouiller', t: 0, phase: 'aller' };
     }
   }
@@ -582,7 +609,7 @@ const TACHES = {
       return false;
     }
     h.anim = 'mange'; h.act = 'mange un morceau';
-    if (t.t > 2) { h.faim = Math.max(0, h.faim - 0.78); return true; }
+    if (t.t > 2) { h.faim = Math.max(0, h.faim - (Savoirs.sait(v, 'four') ? 0.9 : 0.78)); return true; }
     return false;
   },
 
@@ -687,7 +714,8 @@ const TACHES = {
         else if (e === -2) sc = 2;
         else if (e === -1 && s <= 1) sc = 1.5;
         if (sc < 0) continue;
-        if (G.reserveChamp && G.reserveChamp.get(i) && G.reserveChamp.get(i) !== h.id) continue;
+        const q = G.reserveChamp && G.reserveChamp.get(i); // réservée, mais seulement si l'autre y travaille encore
+        if (q && q !== h.id) { const u = G.habs.get(q); if (u && u.tache && u.tache.type === 'champ' && u.tache.case === i) continue; }
         sc -= dist(caseX(i), caseY(i), h.x, h.y) * 0.02 + alea() * 0.3;
         if (sc > score) { score = sc; best = i; }
       }
@@ -715,7 +743,7 @@ const TACHES = {
         if (e >= 1) {
           M.champEtat[i] = indexSaison() <= 1 ? 0.02 : -1; // on ressème aussitôt au printemps et en été
           if (!h.porte) h.porte = { res: 'nourriture', q: 0 };
-          h.porte.q += 4.5 * (h.race === 'humain' ? 1.15 : 1);
+          h.porte.q += 4.5 * (h.race === 'humain' ? 1.15 : 1) * (Savoirs.sait(v, 'araire') ? 1.12 : 1) * (Savoirs.sait(v, 'moulin') && G.bats.has(v.moulin) ? 1.14 : 1);
           Effets.ajouter('ble', caseX(i) + 0.5, caseY(i) + 0.5, { n: 4 });
           if (h.porte.q >= 9) { t.phase = 'rapporter'; return false; }
         } else if (e === -2) M.champEtat[i] = -1;
@@ -879,6 +907,7 @@ const TACHES = {
     if (!v) return true;
     if (t.phase === 'chercher') {
       const chantiers = v.bats.map(id => G.bats.get(id)).filter(b => b && b.prog < 1);
+      if (!chantiers.length && Defenses.prochain(v, h) >= 0) { h.tache = { type: 'muraille', t: 0, phase: 'chercher', n: 0 }; return false; }
       if (!chantiers.length) {
         // rien à bâtir : on va chercher du bois ou de la pierre
         h.tache = v.res.bois < 30 || chance(0.6) ? { type: 'couper', t: 0, phase: 'chercher' } : { type: 'miner', t: 0, phase: 'chercher' };
@@ -921,7 +950,22 @@ const TACHES = {
       if (r === 'ok') { t.phase = 'forger'; t.t = 0; h.dir = -1; }
       return false;
     }
-    if ((v.res.fer || 0) < 1 || v.res.bois < 1) { h.tache = { type: 'miner', t: 0, phase: 'chercher' }; return false; }
+    if (!t.pour) { // on forge pour quelqu'un : une épée pour l'une, un marteau pour l'autre
+      const c = Equipement.commande(v);
+      if (c) { const o = Equipement.fabriquer(v, c, h); if (o) t.pour = { hab: c.h.id, genre: c.genre, o, nom: c.h.prenom }; }
+    }
+    if (t.pour) {
+      const u = G.habs.get(t.pour.hab);
+      h.anim = 'marteau'; h.act = `forge ${u ? Equipement.nomObjet(u, t.pour.genre, t.pour.o, true) : 'une pièce'} pour ${t.pour.nom}`;
+      if ((h.animT % 0.55) < dt) { Effets.ajouter('etincelles', h.x - 0.35, h.y - 0.25, { n: 4 }); Son.jouer('enclume', h.x, h.y); }
+      if (t.t > (3.5 + t.pour.o.r) / rendement(h)) {
+        (v.pret || (v.pret = [])).push({ hab: t.pour.hab, genre: t.pour.genre, o: t.pour.o, t: G.temps });
+        if (t.pour.o.nom) { ajouterBio(h, `A forgé « ${t.pour.o.nom} » pour ${t.pour.nom}.`); noter(`${nomComplet(h)} a forgé « ${t.pour.o.nom} », ${u ? Equipement.nomObjet(u, 'arme', t.pour.o, true) : 'une arme'}, pour ${t.pour.nom}.`, { type: 'exploit', x: h.x, y: h.y, qui: [h.id, t.pour.hab] }); Ame.dire(h, `Celle-là a un nom. « ${t.pour.o.nom} ».`); }
+        return true;
+      }
+      return false;
+    }
+    if ((v.res.fer || 0) < 4 || v.res.bois < 1 || v.res.outils >= 12) { h.tache = { type: 'miner', t: 0, phase: 'chercher' }; return false; }
     h.anim = 'marteau'; h.act = 'forge des outils';
     if ((h.animT % 0.55) < dt) { Effets.ajouter('etincelles', h.x - 0.35, h.y - 0.25, { n: 4 }); Son.jouer('enclume', h.x, h.y); }
     if (t.t > 5 / rendement(h)) { v.res.fer -= 1; v.res.bois -= 1; v.res.outils = (v.res.outils || 0) + 1; return true; }
@@ -1143,6 +1187,7 @@ const TACHES = {
     const p = G.habs.get(t.parent);
     if (!p || p.dedans || t.t > 15) return true;
     h.act = 'aide ' + (p.sexe === 'f' ? 'sa mère' : 'son père');
+    if (!t.vu && t.t > 6) { t.vu = 1; const e = Esprit.de(h); if (METIERS[p.metier] && !['aucun', 'nomade'].includes(p.metier)) e.exp[p.metier] = Math.min(40, (e.exp[p.metier] || 0) + 1.5); } // on apprend en regardant
     const d = dist(h.x, h.y, p.x, p.y);
     if (d > 1.4) { if (!t.but || t.t > t.but) { t.but = t.t + 1.5; h.ch = null; } aller(h, Math.floor(p.x), Math.floor(p.y), true, p.x - p.dir * 0.6, p.y + 0.15); }
     else { h.ch = null; h.cibleFine = null; h.anim = p.anim === 'hache' || p.anim === 'pioche' || p.anim === 'houe' ? 'cueille' : 'idle'; h.dir = p.x > h.x ? 1 : -1; }
@@ -1212,9 +1257,14 @@ const TACHES = {
   combattre(h, t, dt) {
     const e = G.habs.get(t.cible) || G.anis.get(t.cible);
     if (!e || e.mort || e.dedans || t.t > 25) return true;
+    if (h.pv < h.pvMax * 0.3 && e.race && !h.heros && !aTrait(h, 'courageux') && t.t > 1) { // trop blessé : on se replie
+      h.ordre = null; Ame.emouvoir(h, 'peur', 5); if (chance(0.4)) Ame.dire(h, choisir(['Je rentre. JE RENTRE.', 'On se replie !', 'Pas aujourd\'hui.']), { ton: 'crie' });
+      h.tache = { type: 'fuir', t: 0, dx: e.x, dy: e.y, cache: 0 }; return false;
+    }
     const d = dist(h.x, h.y, e.x, e.y);
-    const archer = RACES[h.race].archer && (h.metier === 'soldat' || h.metier === 'chasseur');
-    const portee = archer ? 4 : 0.7;
+    const loin = Equipement.aDistance(h);
+    const archer = loin || (RACES[h.race].archer && (h.metier === 'soldat' || h.metier === 'chasseur'));
+    const portee = loin === 'fusil' ? 6.8 : loin ? 5.4 : archer ? 4 : 0.7;
     h.act = 'se bat contre ' + (e.prenom ? e.prenom + ' ' + e.nom : (ESPECES_ANI[e.esp].art || 'un ') + ESPECES_ANI[e.esp].nom.toLowerCase());
     if (d > portee) {
       h.anim = '';
@@ -1226,7 +1276,7 @@ const TACHES = {
     h.ch = null; h.cibleFine = null; h.dir = e.x > h.x ? 1 : -1;
     h.anim = archer ? 'arc' : 'combat';
     if (h.cdAttaque <= 0) {
-      h.cdAttaque = archer ? 1.4 : 0.9;
+      h.cdAttaque = loin === 'mousquet' ? 3 : loin === 'fusil' ? 2.2 : loin === 'arbalete' ? 2 : archer ? 1.4 : 0.9;
       const deg = forceAttaque(h);
       if (archer) tirerFleche(h, e, deg);
       else { blesser(e, deg, h); Effets.ajouter('choc', (h.x + e.x) / 2, (h.y + e.y) / 2 - 0.3, {}); Son.jouer('epee', h.x, h.y); }
@@ -1327,6 +1377,7 @@ const TACHES = {
   assaut(h, t, dt) {
     const o = h.ordre;
     if (!o) return true;
+    ration(h, villageDe(h));
     const cible = G.vils.get(o.vil);
     if (!cible || cible.roy === royDe(h)?.id) { h.ordre = null; return true; }
     h.act = 'marche sur ' + cible.nom;
@@ -1472,6 +1523,7 @@ function essayerEnfant(h) {
   if (v && v.res.nourriture < v.membres.size * 1.2) p *= 0.35;
   if (benedictionEn(caseDe(mere.x, mere.y)) > 1) p *= 2.5;
   if (G.bonusFertilite && G.bonusFertilite > G.temps) p *= 2;
+  p *= Esprit.desirEnfant(mere, pere);
   if (!chance(p)) return;
   naissance(mere, pere, b);
 }
@@ -1553,9 +1605,10 @@ function verifierDanger(h) {
     Spatial.autour(h.x, h.y, 5, u => { if (u !== h && u.race && !u.dedans && !estBebe(u)) { menace = u; return false; } });
   }
   if (!menace) return;
+  Esprit.alerter(h, menace); // ceux qui ont promis de veiller sur lui accourent
   const contreOurs = menace.esp === 'ours';
   const combat = estAdulte(h) && !estVieux(h) && !(contreOurs && h.metier !== 'soldat' && !h.heros) && (h.metier === 'soldat' || h.metier === 'chasseur' || h.heros || h.race === 'orque' || (h.enrage && h.enrage > G.temps)
-    || (aTrait(h, 'courageux') || aTrait(h, 'bagarreur')) && !aTrait(h, 'peureux'));
+    || (aTrait(h, 'courageux') || aTrait(h, 'bagarreur')) && !aTrait(h, 'peureux')) && !(menace.race && Esprit.jurePaix(h) && !(h.enrage && h.enrage > G.temps));
   if (combat) {
     if (t && t.type === 'combattre' && t.cible === menace.id) return;
     finTache(h);
@@ -1574,14 +1627,14 @@ function verifierDanger(h) {
 }
 
 function forceAttaque(h) {
-  let f = RACES[h.race].force * hasard(0.7, 1.3);
+  let f = RACES[h.race].force * hasard(0.7, 1.3) * Equipement.force(h);
   if (h.metier === 'soldat') f *= 1.5;
   if (h.heros) f *= 1.8;
   if (aTrait(h, 'bagarreur')) f *= 1.2;
   if (aTrait(h, 'pacifique')) f *= 0.7;
   if (estEnfant(h)) f *= 0.3;
   const v = villageDe(h);
-  if (v && v.res.outils > 0) f *= 1 + Math.min(0.4, v.res.outils * 0.02);
+  if (h.metier === 'soldat' && Savoirs.sait(v, 'tactique')) f *= 1.1;
   // on se bat mieux chez soi
   const ic = caseDe(h.x, h.y);
   if (v && ic >= 0 && M.terr[ic]) { const vt = G.vils.get(M.terr[ic]); if (vt && vt.roy === v.roy) f *= 1.3; }
@@ -1592,6 +1645,7 @@ function blesser(cible, deg, auteur) {
   if (!cible || cible.mort) return;
   if (cible.race) {
     if (cible.heros) deg *= 0.6;
+    deg *= 1 - Equipement.protection(cible, auteur);
     cible.pv -= deg;
     cible.touche = 0.25;
     if (cible.pv <= 0) {
@@ -1609,6 +1663,11 @@ function devenirVeteran(h) {
 }
 
 function tirerFleche(h, cible, deg) {
+  const l = Equipement.aDistance(h);
+  if (h.metier === 'soldat' && (l === 'mousquet' || l === 'fusil')) { // un coup de feu : du bruit et de la fumée
+    G.projectiles.push({ balle: 1, x: h.x + h.dir * 0.4, y: h.y - 0.42, x0: h.x + h.dir * 0.4, y0: h.y - 0.42, cible: cible.id, deg: deg * (l === 'fusil' ? 1.7 : 1.9), auteur: h.id, t: 0, d: Math.max(0.08, dist(h.x, h.y, cible.x, cible.y) / 26) });
+    Effets.ajouter('fumee', h.x + h.dir * 0.5, h.y - 0.4, { n: 4 }); Effets.ajouter('etincelles', h.x + h.dir * 0.45, h.y - 0.42, { n: 4 }); Son.jouer('mousquet', h.x, h.y); return;
+  }
   G.projectiles.push({ x: h.x + h.dir * 0.2, y: h.y - 0.35, x0: h.x + h.dir * 0.2, y0: h.y - 0.35, cible: cible.id, deg, auteur: h.id, t: 0, d: Math.max(0.25, dist(h.x, h.y, cible.x, cible.y) / 9) });
   Son.jouer('arc', h.x, h.y);
 }
@@ -1616,12 +1675,18 @@ function majProjectiles(dt) {
   for (let k = G.projectiles.length - 1; k >= 0; k--) {
     const p = G.projectiles[k];
     p.t += dt;
+    if (p.sol) { // pierre, boulet ou grand pieu, lancé vers un endroit
+      const f = Math.min(1, p.t / p.d), h = p.sol === 'pierre' ? 3.2 : p.sol === 'boulet' ? 0.7 : 0.4;
+      p.px = p.x; p.py = p.y; p.x = lerp(p.x0, p.tx, f); p.y = lerp(p.y0, p.ty, f) - Math.sin(f * Math.PI) * h;
+      if (f >= 1) { G.projectiles.splice(k, 1); Defenses.impact(p); }
+      continue;
+    }
     const c = G.habs.get(p.cible) || G.anis.get(p.cible);
     if (c) { p.tx = c.x; p.ty = c.y - 0.3; }
     if (p.tx === undefined) { G.projectiles.splice(k, 1); continue; }
     const f = Math.min(1, p.t / p.d);
     p.px = p.x; p.py = p.y;
-    p.x = lerp(p.x0, p.tx, f); p.y = lerp(p.y0, p.ty, f) - Math.sin(f * Math.PI) * 0.6;
+    p.x = lerp(p.x0, p.tx, f); p.y = lerp(p.y0, p.ty, f) - (p.balle ? 0 : Math.sin(f * Math.PI) * 0.6);
     if (f >= 1) {
       G.projectiles.splice(k, 1);
       if (c && !c.mort && chance(0.85)) blesser(c, p.deg, G.habs.get(p.auteur));
@@ -1641,7 +1706,7 @@ function mourir(h, cause, tueur) {
   G.morts.set(h.id, {
     id: h.id, prenom: h.prenom, nom: h.nom, race: h.race, sexe: h.sexe, naissance: h.naissance, deces: G.temps, cause,
     pere: h.pere, mere: h.mere, conjoint: h.conjoint, enfants: h.enfants.slice(), titre: h.titre, app: h.app, vilNom: v ? v.nom : '',
-    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0
+    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0, eq: h.eq || null, tueur: tueur && tueur.race ? tueur.id : 0
   });
   if (G.morts.size > 1400) eclaircirMorts();
   ajouterBio(G.morts.get(h.id), `Mort${accordE(h)} ${cause}, à ${ans(a)}.`);
@@ -1650,7 +1715,10 @@ function mourir(h, cause, tueur) {
   if (c) { c.conjoint = 0; c.veuf = h.id; c.deuil = JOUR * 1.2; c.deuilDe = h.id; ajouterBio(c, `A perdu ${h.sexe === 'f' ? 'son épouse' : 'son époux'}, ${h.prenom}.`); bulle(c, '😢', 3); }
   for (const id of h.enfants) { const e = G.habs.get(id); if (e && !estBebe(e)) { e.deuil = JOUR * 0.8; e.deuilDe = h.id; ajouterBio(e, `A perdu ${h.sexe === 'f' ? 'sa mère' : 'son père'}, ${h.prenom}.`); } }
   for (const id of [h.pere, h.mere]) { const p = G.habs.get(id); if (p) { p.deuil = JOUR; p.deuilDe = h.id; ajouterBio(p, `A perdu ${h.sexe === 'f' ? 'sa fille' : 'son fils'}, ${h.prenom}.`); } }
+  Esprit.mort(h, G.morts.get(h.id));
   peine(h, cause, tueur, a);
+  Equipement.heriter(h, tueur);
+  if (tueur && tueur.race) { const ra = royDe(h), rb = royDe(tueur); if (ra && rb && ra !== rb && ra.pertes) { ra.pertes[rb.id] = (ra.pertes[rb.id] || 0) + 4; rb.pertes[ra.id] = (rb.pertes[ra.id] || 0) + 1; } } // chaque mort rapproche de la paix
   quitterMaison(h);
   if (h.groupe && G.groupes) { const g = G.groupes.get(h.groupe); if (g) { g.membres = g.membres.filter(id => id !== h.id); if (g.chef === h.id) g.chef = g.membres.find(id => { const u = G.habs.get(id); return u && estAdulte(u); }) || 0; if (!g.chef) G.groupes.delete(g.id); } }
   // tombe

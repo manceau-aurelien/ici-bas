@@ -17,6 +17,7 @@ const Rendu = (() => {
   const opts = { noms: true, frontieres: true, bulles: true };
   let survol = null, selection = null, pinceau = null;
   let alphaInterp = 0;
+  const photos = []; // villages à photographier pour leur album
 
   function init(canvas) {
     ecran = canvas;
@@ -35,7 +36,8 @@ const Rendu = (() => {
     // effets branchés sur la simulation
     Effets.ajouter = ajouterParticules;
     Effets.secousse = (f) => { cam.secousse = Math.max(cam.secousse, f); };
-    Vie.brancher(ctx);
+    Vie.brancher(ctx); Ages.brancher(ctx);
+    Effets.photo = (v, txt) => { if (photos.length < 40) photos.push({ v: v.id, txt, an: annee() }); };
     Effets.eclair = (x, y) => { eclairs.push({ x, y, t: 0.5, pts: null }); flash = Math.max(flash, 0.7); };
     ecouteursTerrain.push((x0, y0, x1, y1) => Terrain.marquer(x0, y0, x1, y1));
   }
@@ -341,6 +343,7 @@ const Rendu = (() => {
     Terrain.dessinerEcume(ctx, cam, performance.now() / 1000); _m('Terrain.dessinerEcume');
     Terrain.dessinerSaison(ctx, cam, poidsSaisons()); _m('Terrain.dessinerSaison');
     dessinerTerritoires(z); _m('dessinerTerritoires');
+    Ages.dessinerSol(z);
     dessinerChamps(z, t); _m('dessinerChamps');
     dessinerSol(z, t); _m('dessinerSol');
     const liste = collecter(z); _m('collecter');
@@ -351,6 +354,7 @@ const Rendu = (() => {
     dessinerProjectiles(z); _m('dessinerProjectiles');
     dessinerMeteores(z, t); _m('dessinerMeteores');
     dessinerParticules(z); _m('dessinerParticules');
+    Ages.ballons(z, t);
     const lj = lumiereDuJour(); _m('lumiereDuJour');
     dessinerMeteo(z, t, dtReel, lj); _m('dessinerMeteo');
     dessinerNuit(liste, z, t, lj); _m('dessinerNuit');
@@ -447,6 +451,7 @@ const Rendu = (() => {
       if (!visible(x, y, 1)) continue;
       entree('a', an, x, y);
     }
+    Ages.collecter(entree); Ages.collecterLampes(entree);
     // le feu d'une veillée, quand celui du village n'est pas allumé
     for (const s of Scenes.actives) if (s.type === 'veillee' && s.feu && visible(s.x, s.y, 2)) entree('f', s, s.x, s.y);
     if (G.vie) for (const c of G.vie.choses) if (c.type === 'bonhomme' && visible(c.x, c.y, 1)) entree('s', c, c.x, c.y);
@@ -533,7 +538,10 @@ const Rendu = (() => {
           ctx.drawImage(sp.c, sx - sp.ax * k, sy - sp.ay * k, sp.c.width * k, sp.c.height * k);
           for (let i = 0; i < o.fleurs; i++) { ctx.fillStyle = ['#f2d24a', '#e86a9a', '#ffffff'][i]; ctx.beginPath(); ctx.arc(sx + (i - 1) * 5 * k, sy + 2 * k, Math.max(1, 2 * k), 0, 7); ctx.fill(); }
         }
-      } else if (e.k === 's') Vie.bonhomme(o, z);
+      } else if (e.k === 'm') Ages.dessinerMur(o, z, t);
+      else if (e.k === 'l') Ages.lampe(o, e.x, e.y, z);
+      else if (e.k === 'g') Ages.engin(o, e.x, e.y, z, t);
+      else if (e.k === 's') Vie.bonhomme(o, z);
       else if (e.k === 'f') {
         const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0) * z;
         ctx.fillStyle = '#7d766c'; ctx.strokeStyle = '#2a1e18'; ctx.lineWidth = Math.max(0.8, k);
@@ -591,6 +599,7 @@ const Rendu = (() => {
       for (let i = 6; i >= 0; i--) { const u = i / 6; ctx.lineTo(fx + u * L_ * (i === 6 ? 0.9 : 1), fy + Hd / 2 + Math.sin(t * 6 + u * 4 + b.id) * 1.6 * k * u - (i === 6 ? Hd * 0.3 : 0)); }
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
+    if (b.type === 'moulin' || b.type === 'atelier') Ages.animer(b, z, t);
     // feu du foyer
     for (const f of sp.feux) {
       if (f.forge) continue;
@@ -659,6 +668,7 @@ const Rendu = (() => {
   function dessinerProjectiles(z) {
     ctx.strokeStyle = '#4a3420'; ctx.lineWidth = Math.max(1, z * 0.025);
     for (const p of G.projectiles) {
+      if (Ages.projectile(p, z)) { ctx.strokeStyle = '#4a3420'; ctx.lineWidth = Math.max(1, z * 0.025); continue; }
       if (p.px === undefined) continue;
       const a = Math.atan2(p.y - p.py, p.x - p.px);
       const sx = (p.x - cam.x0) * z, sy = (p.y - cam.y0) * z, l = z * 0.18;
@@ -709,6 +719,7 @@ const Rendu = (() => {
         }
       }
     }
+    Ages.lumieres(liste, z, n, lueur);
     for (const q of Scenes.actives) if (q.type === 'veillee' && q.pret) { const s = z * 3 * vacille(q.id); ctx.globalAlpha = n * 0.62; ctx.drawImage(lueur, (q.x - cam.x0) * z - s, (q.y - 0.2 - cam.y0) * z - s, s * 2, s * 2); }
     for (const [i, f] of G.feux) {
       const x = caseX(i) + 0.5, y = caseY(i) + 0.5;
@@ -926,6 +937,33 @@ const Rendu = (() => {
     return null;
   }
 
+  // Une photo d'un village, en plein jour, toujours cadrée pareil : c'est l'album où l'on voit passer les âges
+  function photographier(v, txt, an) {
+    const W_ = 560, H_ = 350, c = document.createElement('canvas'); c.width = W_; c.height = H_;
+    const garde = { ctx, L, H, dpr, survol, selection, pinceau, alphaInterp, cam: Object.assign({}, cam) };
+    try {
+      ctx = c.getContext('2d', { alpha: false }); L = W_; H = H_; dpr = 1; survol = selection = 0; alphaInterp = 1;
+      Vie.contexte(ctx); Ages.brancher(ctx);
+      const z = H_ / 25; cam.z = z; cam.x = clamp(v.x, W_ / 2 / z - 3, M.W + 3 - W_ / 2 / z); cam.y = clamp(v.y, H_ / 2 / z - 3, M.H + 3 - H_ / 2 / z); cam.x0 = cam.x - W_ / 2 / z; cam.y0 = cam.y - H_ / 2 / z; cam.x1 = cam.x0 + W_ / z; cam.y1 = cam.y0 + H_ / z;
+      ctx.fillStyle = '#1c4a86'; ctx.fillRect(0, 0, W_, H_); ctx.imageSmoothingEnabled = true;
+      const t = G.temps; Terrain.dessiner(ctx, cam); Terrain.dessinerSaison(ctx, cam, poidsSaisons()); Ages.dessinerSol(z); dessinerChamps(z, t); dessinerSol(z, t);
+      const l = collecter(z); dessinerOmbres(l, z); dessinerObjets(l, z, t); Ages.ballons(z, t);
+      const al = v.album || (v.album = []), der = al[al.length - 1], fiche = { an, txt, img: c.toDataURL('image/jpeg', 0.72), pop: v.membres.size };
+      if (der && der.an === an) { if (!/^L'an|^Les d/.test(der.txt) && der.txt !== txt) fiche.txt = der.txt + ', ' + txt[0].toLowerCase() + txt.slice(1); al[al.length - 1] = fiche; } else al.push(fiche); // une seule photo par an
+      if (v.album.length > 12) { let k = 1, m = Infinity; for (let i = 1; i < v.album.length - 1; i++) { const e = v.album[i + 1].an - v.album[i - 1].an + (/^L'an/.test(v.album[i].txt) ? 0 : 6); if (e < m) { m = e; k = i; } } v.album.splice(k, 1); }
+    } finally {
+      ctx = garde.ctx; L = garde.L; H = garde.H; dpr = garde.dpr; survol = garde.survol; selection = garde.selection; pinceau = garde.pinceau; alphaInterp = garde.alphaInterp; Object.assign(cam, garde.cam);
+      Vie.contexte(ctx); Ages.brancher(ctx);
+    }
+  }
+  let tPhoto = 0;
+  function majPhotos(dt) { // une à la fois, pour ne jamais saccader
+    tPhoto -= dt; if (tPhoto > 0) return; tPhoto = 1;
+    let p = photos.shift();
+    if (!p) for (const v of G.vils.values()) { const l = v.album || [], d = l.length ? annee() - l[l.length - 1].an : 99; if (v.savoirs && (d >= 7 || d < 0) && v.membres.size > 2) { p = { v: v.id, txt: l.length ? `L'an ${annee()}` : 'Les débuts', an: annee() }; break; } }
+    const v = p && G.vils.get(p.v); if (v) photographier(v, p.txt, p.an);
+  }
+
   // après une erreur de dessin : on repart d'un pinceau propre (pile de save() vidée)
   function reparer() {
     if (!ctx) return;
@@ -937,7 +975,7 @@ const Rendu = (() => {
     init, nouveauMonde, image, reparer, cam, opts, versMonde, versEcran, trouverSous, ajouterParticules,
     set survol(v) { survol = v; }, set selection(v) { selection = v; }, set pinceau(p) { pinceau = p; },
     get choisi() { return selection || 0; }, get survole() { return survol || 0; }, get alpha() { return alphaInterp; }, survoleBat: 0, batChoisi: 0, regard: { x: 0, y: 0, t: 0 },
-    visible, flammes, couleurRoyDe,
+    visible, flammes, couleurRoyDe, majPhotos, photographier, oublierPhotos() { photos.length = 0; },
     get L() { return L; }, get H() { return H; }, vitesse: 1, lumiereDuJour
   };
 })();

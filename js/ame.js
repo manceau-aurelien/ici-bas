@@ -47,6 +47,7 @@ const REVES = {
   foret: { ic: '🌳', il: 'planter une forêt', je: 'planter une forêt sous laquelle je ne m\'assiérai pas', bio: 'A planté sa petite forêt.', regret: 'n\'a pas fini de planter sa forêt' },
   etoiles: { ic: '🌠', il: 'connaître toutes les étoiles', je: 'compter toutes les étoiles, une bonne fois', bio: 'A fini de compter les étoiles.', regret: 'n\'a pas fini de compter les étoiles' },
   paix: { ic: '🕊️', il: 'voir la fin de la guerre', je: 'que la guerre finisse', bio: 'A vu la fin de la guerre.', regret: 'n\'aura pas vu la paix' },
+  inventer: { ic: '💡', il: 'inventer quelque chose qui n\'existe pas', je: 'inventer une chose que personne n\'a jamais vue', bio: 'A inventé quelque chose que personne n\'avait jamais vu.', regret: 'n\'a jamais rien inventé' },
   venger: { ic: '🗡️', il: 'venger {cible}', je: 'que justice soit faite pour {cible}', bio: 'La mort de {cible} a été vengée.', regret: 'n\'a jamais vengé {cible}' }
 };
 const REVES_ENFANT = ['devenir un ours', 'épouser la lune', 'manger toutes les pommes du monde', 'voler plus haut que les oiseaux', 'avoir une barbe jusqu\'aux pieds',
@@ -113,6 +114,7 @@ const Ame = (() => {
       if (!a.compagnon) p('animal', 2 + (a.manie === 'betes' ? 12 : 0) + (T('solitaire') ? 3 : 0));
       p('ciel', 1 + (T('pieux') ? 9 : 0) + (T('sage') ? 1 : 0));
       if (h.enfants.length) p('petits', estVieux(h) ? 9 : 3);
+      p('inventer', 1.5 + (T('habile') ? 7 : 0) + (T('curieux') ? 5 : 0) + (h.metier === 'forgeron' ? 4 : 0));
       p('foret', 1 + (h.race === 'sylvain' ? 6 : 0) + (a.manie === 'arbres' || a.manie === 'excuse' ? 8 : 0));
       p('etoiles', a.manie === 'etoiles' ? 14 : T('reveur') ? 5 : 0.7);
       if (!w.length) return;
@@ -123,7 +125,7 @@ const Ame = (() => {
   function texteReve(h, champ, r) {
     r = r || (h.ame && h.ame.reve);
     if (!r || !REVES[r.type]) return '';
-    return REVES[r.type][champ].replace(/\{e\}/g, h.sexe === 'f' ? 'e' : '').replace(/\{il\}/g, h.sexe === 'f' ? 'elle' : 'il').replace(/\{cible\}/g, r.nom || 'les siens');
+    return REVES[r.type][champ].replace(/\{e\}/g, h.sexe === 'f' ? 'e' : '').replace(/\{il\}/g, h.sexe === 'f' ? 'elle' : 'il').replace(/de \{cible\}/g, de_(r.nom || 'les siens')).replace(/\{cible\}/g, r.nom || 'les siens');
   }
   function accomplir(h, type, o = {}) {
     const a = h.ame, r = a && a.reve;

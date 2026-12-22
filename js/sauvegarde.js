@@ -24,7 +24,7 @@ const Sauvegarde = (() => {
     }));
   }
 
-  const GRILLES = ['alt', 'hum', 'usure', 'brule', 'terr', 'occ', 'bloc', 'champ', 'champEtat', 'poisson', 'type', 'ile'];
+  const GRILLES = ['alt', 'hum', 'usure', 'brule', 'terr', 'occ', 'bloc', 'champ', 'champEtat', 'poisson', 'type', 'ile', 'mur', 'murPv', 'murVil'];
   function versB64(ta) {
     const u = new Uint8Array(ta.buffer, ta.byteOffset, ta.byteLength);
     let s = '';
@@ -72,8 +72,8 @@ const Sauvegarde = (() => {
     alea = creerAlea((e.alea || e.graine) >>> 0);
     const m = e.monde;
     M = G.monde = { W: m.W, H: m.H, N: m.N, tailleIle: m.tailleIle };
-    const types = { alt: Float32Array, hum: Float32Array, usure: Float32Array, brule: Float32Array, terr: Int32Array, occ: Int32Array, bloc: Uint8Array, champ: Int32Array, champEtat: Float32Array, poisson: Float32Array, type: Uint8Array, ile: Int32Array };
-    for (const k of GRILLES) M[k] = typeof m[k] === 'string' ? depuisB64(m[k], types[k]) : new types[k](m[k]);
+    const types = { alt: Float32Array, hum: Float32Array, usure: Float32Array, brule: Float32Array, terr: Int32Array, occ: Int32Array, bloc: Uint8Array, champ: Int32Array, champEtat: Float32Array, poisson: Float32Array, type: Uint8Array, ile: Int32Array, mur: Uint8Array, murPv: Float32Array, murVil: Int32Array };
+    for (const k of GRILLES) M[k] = !m[k] ? new types[k](m.N) : typeof m[k] === 'string' ? depuisB64(m[k], types[k]) : new types[k](m[k]);
     for (const o of e.objets) G.objets.set(o.id, o);
     for (const b of e.bats) G.bats.set(b.id, b);
     for (const h of e.habs) G.habs.set(h.id, h);
@@ -90,6 +90,7 @@ const Sauvegarde = (() => {
     G.camera = e.camera;
     G.vie = Object.assign(nouvelleVie(), e.vie || {}); // un monde d'avant cette version n'a pas encore d'âmes : on les lui donne
     Ame.completer();
+    for (const v of G.vils.values()) if (!v.savoirs) Savoirs.initier(v); // un village d'avant les savoirs sait ce que son âge laisse supposer
     // on reloge ceux qui logeaient dans un bâtiment disparu
     for (const h of G.habs.values()) { if (h.maison && !G.bats.has(h.maison)) h.maison = 0; h.px = h.x; h.py = h.y; h._enFile = false; h.ch = null; }
     for (const a of G.anis.values()) { a.px = a.x; a.py = a.y; }

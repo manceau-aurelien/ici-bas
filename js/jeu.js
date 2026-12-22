@@ -48,7 +48,7 @@ const Jeu = (() => {
   }
 
   // le monde change : on oublie les bulles et les scènes de l'ancien
-  function oublierScenes() { Vie.vider(); Scenes.actives.length = 0; for (const k in Scenes.attentes) Scenes.attentes[k].length = 0; }
+  function oublierScenes() { Vie.vider(); Ages.vider(); Rendu.oublierPhotos(); Scenes.actives.length = 0; for (const k in Scenes.attentes) Scenes.attentes[k].length = 0; }
 
   function afficherChargement(oui) { document.getElementById('chargement').classList.toggle('cache', !oui); }
 
@@ -157,6 +157,7 @@ const Jeu = (() => {
       Vie.maj(dt); if (enJeu) Vie.majFlanerie(dt);
     } catch (e) { signaler('pouvoir', e); }
     try { Rendu.image(dt, vitesse ? clamp(acc / TICK, 0, 1) : 1); } catch (e) { signaler('dessin', e); Rendu.reparer(); }
+    try { if (enJeu) Rendu.majPhotos(dt); } catch (e) { signaler('photo', e); }
     try { Interface.maj(dt); } catch (e) { signaler('interface', e); }
     try { Son.majAmbiance(dt); } catch (e) { signaler('son', e); }
     if (enJeu) { tSauve -= dt; if (tSauve <= 0) { tSauve = 180; sauverAuto(); } }
@@ -274,7 +275,7 @@ const Jeu = (() => {
   function actionContinue(dt) {
     if (!enJeu || !souris.bas || souris.bouton !== 0) return;
     const p = Pouvoirs.def(Pouvoirs.actif);
-    if (!p || p.cat === 'divin' || p.race || ['meteore', 'seisme', 'peste', 'heros', 'concorde', 'abondance', 'benir'].includes(p.id)) return;
+    if (!p || p.cat === 'divin' || p.race || ['meteore', 'seisme', 'peste', 'heros', 'inspirer', 'concorde', 'abondance', 'benir'].includes(p.id)) return;
     const [wx, wy] = Rendu.versMonde(souris.x, souris.y);
     Pouvoirs.appliquer(wx, wy, dt, false, null);
     majSurvol();
@@ -293,6 +294,7 @@ const Jeu = (() => {
       else if (k === 'escape' && Vie.flane.actif) Interface.flaner(false);
       else if (k === 'v') Interface.flaner(!Vie.flane.actif);
       else if (k === 'p') Interface.basculerFenetre('prieres');
+      else if (k === 'e') Interface.basculerFenetre('evolution');
       else if ((k === 'enter' || k === 't') && Interface.fiche && Interface.fiche.type === 'hab') { e.preventDefault(); Interface.parlerFiche(); }
       else if (k === 'escape') { Interface.choisirPouvoir('inspecter'); Interface.fermerFiche(); Interface.fermerFenetre(); Rendu.cam.suivre = 0; }
       else if (k === '+' || k === '=') Rendu.cam.zc *= 1.25;

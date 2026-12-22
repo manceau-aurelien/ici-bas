@@ -19,7 +19,7 @@ function especePour(i) {
   return chance(0.18) ? 'bouleau' : 'chene';
 }
 
-function caseLibre(i) { return !M.occ[i] && !M.bloc[i] && !M.champ[i]; }
+function caseLibre(i) { return !M.occ[i] && !M.bloc[i] && !M.champ[i] && !M.murVil[i]; }
 
 function creerArbre(i, esp, taille) {
   if (M.occ[i]) return null;

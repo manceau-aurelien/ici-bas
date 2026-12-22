@@ -29,6 +29,7 @@ function nouvelEtat(W, H, graine) {
     bateaux: new Map(),
     groupes: new Map(),     // tribus nomades et colons en route
     projectiles: [],
+    engins: new Map(),      // béliers, catapultes, canons (jamais sauvegardés)
     chronique: [],
     stats: { naissances: 0, morts: 0, histo: [] },
     meteo: { pluie: 0, pluieVoulue: 0, prochainChangement: 40, vent: 0.3 },

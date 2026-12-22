@@ -12,13 +12,13 @@ const DEF_BAT = {
     }
   },
   maison: {
-    w: 2, h: 2, pv: 60, cap: [4, 6, 8],
-    cout: [{ bois: 6 }, { bois: 14 }, { bois: 10, pierre: 14 }],
+    w: 2, h: 2, pv: 60, cap: [4, 6, 8, 10],
+    cout: [{ bois: 6 }, { bois: 14 }, { bois: 10, pierre: 14 }, { bois: 12, pierre: 20, fer: 3 }],
     noms: {
-      humain: ['Hutte', 'Maison', 'Maison de pierre'],
-      sylvain: ['Cabane', 'Maison ronde', 'Maison-arbre'],
-      nain: ['Abri', 'Maison de pierre', 'Demeure taillée'],
-      orque: ['Tente', 'Hutte', 'Longue hutte']
+      humain: ['Hutte', 'Maison', 'Maison de pierre', 'Maison à étages'],
+      sylvain: ['Cabane', 'Maison ronde', 'Maison-arbre', 'Arbre à lanternes'],
+      nain: ['Abri', 'Maison de pierre', 'Demeure taillée', 'Palais de roche'],
+      orque: ['Tente', 'Hutte', 'Longue hutte', 'Hutte de fer']
     }
   },
   grenier: { w: 2, h: 2, pv: 70, cout: { bois: 16 }, nom: 'Grenier' },
@@ -26,7 +26,10 @@ const DEF_BAT = {
   mine: { w: 2, h: 2, pv: 90, cout: { bois: 18 }, nom: 'Mine' },
   forge: { w: 2, h: 2, pv: 80, cout: { bois: 14, pierre: 14 }, nom: 'Forge' },
   temple: { w: 2, h: 2, pv: 100, cout: { bois: 18, pierre: 26 }, noms: { humain: 'Chapelle', sylvain: 'Sanctuaire', nain: 'Temple de la Roche', orque: 'Autel des ancêtres' } },
-  tour: { w: 1, h: 1, pv: 90, cout: { bois: 10, pierre: 12 }, nom: 'Tour de guet' },
+  tour: { w: 1, h: 1, pv: 90, cout: { bois: 10, pierre: 12 }, noms: { humain: ['Tour de guet', 'Tour à baliste', 'Tour à canon'] } },
+  moulin: { w: 2, h: 2, pv: 70, cout: { bois: 22, pierre: 8 }, nom: 'Moulin' },
+  ecole: { w: 2, h: 2, pv: 80, cout: { bois: 20, pierre: 16 }, nom: 'École' },
+  atelier: { w: 2, h: 2, pv: 120, cout: { bois: 14, pierre: 24, fer: 8 }, nom: 'Atelier à vapeur' },
   caserne: { w: 2, h: 2, pv: 110, cout: { bois: 26, pierre: 18 }, nom: 'Caserne' },
   port: { w: 2, h: 2, pv: 80, cout: { bois: 34 }, nom: 'Chantier naval' }
 };
@@ -98,6 +101,7 @@ function emplacementValide(type, x, y, v) {
   const tMin = type === 'mine' ? TY.SABLE : TY.SABLE, tMax = type === 'mine' ? TY.MONT : TY.COLLINE;
   for (let yy = y - 1; yy <= y + d.h; yy++) for (let xx = x - 1; xx <= x + d.w; xx++) {
     const i = idx(xx, yy);
+    if (M.mur[i] || M.murVil[i]) return false; // un mur, ou la place réservée à un mur
     const dedans = xx >= x && xx < x + d.w && yy >= y && yy < y + d.h;
     if (dedans) {
       const t = M.type[i];

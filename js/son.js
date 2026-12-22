@@ -83,6 +83,10 @@
     fete: (v) => { [523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 784].forEach((f, i) => { note(f, 0.3, 'triangle', 0.07 * v, i * 0.26); if (i % 2 === 0) note(f / 4, 0.25, 'sine', 0.1 * v, i * 0.26); }); },
     coup: (v) => { bruit(0.09, 260, 1.4, 'lowpass', 0.45 * v); note(110, 0.09, 'sine', 0.2 * v, 0, bus, 60); },
     ploc: (v) => { bruit(0.12, 1400, 1.2, 'bandpass', 0.16 * v); note(700, 0.08, 'sine', 0.07 * v, 0, bus, 260); },
+    belier: (v) => { bruit(0.25, 170, 0.8, 'lowpass', 0.7 * v); note(70, 0.22, 'sine', 0.35 * v, 0, bus, 42); },
+    impact: (v) => { bruit(0.5, 240, 0.7, 'lowpass', 0.6 * v); bruit(0.25, 1400, 1.5, 'bandpass', 0.2 * v, 0.004, bus, 0.04); },
+    canon: (v) => { bruit(0.9, 130, 0.6, 'lowpass', 0.9 * v); bruit(0.12, 2200, 0.8, 'highpass', 0.25 * v); note(58, 0.5, 'sine', 0.4 * v, 0, bus, 30); },
+    mousquet: (v) => { bruit(0.18, 900, 0.6, 'lowpass', 0.5 * v); bruit(0.06, 3500, 0.7, 'highpass', 0.22 * v); },
     voixciel: () => { [392, 588, 784].forEach((f, i) => note(f, 1.6, 'sine', 0.05, i * 0.07)); bruit(1.4, 1800, 0.7, 'bandpass', 0.05, 0.5); },
     clic: () => { note(1200, 0.04, 'sine', 0.05); }
   };

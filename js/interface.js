@@ -7,9 +7,9 @@ const Interface = (() => {
   let fenetre = null;
   let filtre = 'tout';
   let categorie = 'divin';
-  let tMaj = 0, tFiche = 0, tMini = 0;
+  let tMaj = 0, tFiche = 0, tMini = 0, tEvol = 0;
   let actifUI = false;
-  const ICONES = { naissance: '👶', mort: '🕯️', mariage: '💍', fondation: '🏘️', royaume: '👑', guerre: '⚔️', paix: '🕊️', catastrophe: '🔥', divin: '✨', exploit: '🏅', divers: '📜' };
+  const ICONES = { naissance: '👶', mort: '🕯️', mariage: '💍', fondation: '🏘️', royaume: '👑', guerre: '⚔️', paix: '🕊️', catastrophe: '🔥', divin: '✨', exploit: '🏅', savoir: '💡', divers: '📜' };
 
   function init() {
     // vitesses
@@ -29,6 +29,7 @@ const Interface = (() => {
     $('fiche').addEventListener('click', e => {
       const s = e.target.closest('[data-dire]'); if (s && fiche && fiche.type === 'hab') { parlerA(fiche.id, s.textContent); return; }
       const p = e.target.closest('[data-exaucer]'); if (p) exaucer(+p.dataset.exaucer);
+      const ev = e.target.closest('[data-evolution]'); if (ev) { Evolution.ouvrir(+ev.dataset.evolution, 'arbre'); ouvrirFenetre('evolution'); }
     });
     $('btnFlaner').addEventListener('click', () => flaner(!Vie.flane.actif));
     $('fiche').addEventListener('click', e => { if (e.target.closest('#fCorps [data-a="fermer"]')) fermerFiche(); });
@@ -148,6 +149,7 @@ const Interface = (() => {
     document.querySelectorAll('#vitesses button').forEach(b => b.classList.toggle('actif', +b.dataset.v === Jeu.vitesse));
     if (fenetre === 'favoris') remplirFavoris();
     if (fenetre === 'prieres') remplirPrieres();
+    if (fenetre === 'evolution') { tEvol = (tEvol || 0) + 1; if (tEvol % 6 === 0) Evolution.remplir($('fenCorps')); }
     majPrieres();
   }
   function majMini() {
@@ -215,10 +217,12 @@ const Interface = (() => {
       el.innerHTML = `<div class="fiche-tete"><canvas class="portrait" id="portrait" width="184" height="224"></canvas><div><h3 id="fNom"></h3><div class="titre-h" id="fTitre"></div><div class="sous" id="fSous"></div><div class="actions" id="fActions"></div></div></div>
         <div class="activite" id="fAct"></div><div class="pensee cache" id="fPensee"></div>
         ${f.type === 'hab' ? `<div class="parler" id="fParler"><div class="echange" id="fEchange"></div>
-          <form id="fForm"><input id="fTexte" type="text" maxlength="140" autocomplete="off" placeholder="Parle-lui…"><button type="submit" title="Dire (Entrée)">💬</button></form>
+          <form id="fForm"><input id="fTexte" type="text" maxlength="240" autocomplete="off" placeholder="Dis-lui ce que tu veux…"><button type="submit" title="Dire (Entrée)">💬</button></form>
           <div class="idees" id="fIdees"></div></div>` : ''}
         <div class="jauges" id="fJauges"></div>
         <div id="fVie"></div>
+        <div class="ame" id="fEquip"></div>
+        <div id="fTete"></div>
         <h4>Son âme</h4><div class="ame" id="fAme"></div>
         <h4>Caractère</h4><div class="traits" id="fTraits"></div>
         <h4>Famille</h4><div class="famille" id="fFamille"></div>
@@ -281,12 +285,14 @@ const Interface = (() => {
       const activite = h.dedans ? (h.tache && h.tache.type === 'dormir' ? 'dort à la maison' : h.act || 'est à l\'intérieur') : (h.act || (estBebe(h) ? 'est porté' + accordE(h) + ' par sa mère' : 'flâne'));
       el.querySelector('#fAct').innerHTML = `<b>${echapper(h.prenom)}</b> ${echapper(activite)}${h.malade ? ' <span style="color:#9ad06a">(malade)</span>' : ''}${h.deuil > 0 ? ' <span class="mortt">(en deuil)</span>' : ''}`;
       const j = (nom, val, coul) => `<span>${nom}</span><div class="jauge"><i style="width:${Math.round(clamp(val, 0, 1) * 100)}%;background:${coul}"></i></div>`;
-      el.querySelector('#fJauges').innerHTML = j('Santé', h.pv / h.pvMax, '#e56b5a') + j('Ventre', 1 - h.faim, '#e8c46a') + j('Humeur', h.humeur / 100, '#8fd06a');
+      el.querySelector('#fJauges').innerHTML = j('Santé', h.pv / h.pvMax, '#e56b5a') + j('Ventre', 1 - h.faim, '#e8c46a') + j('Humeur', h.humeur / 100, '#8fd06a') + (h.ame && h.ame.voix && h.ame.esprit ? j('Confiance', h.ame.esprit.conf / 100, '#a9a0f0') : '');
     }
     if (force || !el.querySelector('#fTraits').childElementCount) {
       el.querySelector('#fTraits').innerHTML = (h.heros ? '<span class="trait" title="Choisi par les dieux">🛡️ Héros</span>' : '') + (h.traits || []).map(t => `<span class="trait" title="${TRAITS[t].d}">${nomTrait(h, t)}</span>`).join('');
     }
+    ficheTete(el, h, mort);
     ficheAme(el, h, mort);
+    poser(el.querySelector('#fEquip'), Evolution.equipement(h));
     // famille
     const parts = [];
     if (h.pere || h.mere) parts.push(`Parents : ${[lienHab(h.pere), lienHab(h.mere)].filter(Boolean).join(' et ') || '<i>inconnus</i>'}`);
@@ -338,14 +344,28 @@ const Interface = (() => {
     poser(z, l.join(''));
   }
 
+  // --- dans sa tête : ce qui l'occupe, ce qu'il a décidé, ce qu'il croit, et ce que tes paroles ont changé ---
+  function ficheTete(el, h, mort) {
+    const z = el.querySelector('#fTete'), e = h.ame && h.ame.esprit, l = [], f = h.sexe === 'f', ligne = (ic, t, s) => l.push(`<div class="la"><span>${ic}</span><div>${t}${s ? `<small>${s}</small>` : ''}</div></div>`);
+    if (mort) { for (const p of h.parole || []) ligne('🗣️', `Tu lui avais dit : « ${echapper(p.txt)} »`, `« ${echapper(p.suite)} »`); if (h.annonce !== undefined) ligne('🔮', 'Tu lui avais annoncé sa mort.', h.annonce ? `${accord(h.annonce, 'an')} plus tôt` : 'la même année'); poser(z, l.length ? `<h4>Toi et ${f ? 'elle' : 'lui'}</h4><div class="ame">${l.join('')}</div>` : ''); return; }
+    if (!e || estBebe(h)) { poser(z, ''); return; }
+    if (e.souci) ligne('💭', `Ce qui l'occupe : <b>${echapper(e.souci.txt)}</b>`, `« ${echapper(e.souci.je)} »`);
+    for (const b of e.buts.slice().reverse()) ligne('🎯', `${b.serment ? 'A juré' : 'A décidé'} ${echapper(voyelle(Esprit.texteBut(h, b)) ? 'd\'' : 'de ')}<b>${echapper(Esprit.texteBut(h, b))}</b>`, `${b.src === 'ciel' ? 'parce que tu le lui as demandé' : b.src > 0 ? `sur le conseil ${de_(echapper(Esprit.nomDe(b.src)))}` : f ? 'd\'elle-même' : 'de lui-même'} · an ${b.an}`);
+    for (const c of e.croit) { const t = Esprit.texteCroyance(h, c); if (t) ligne('🔮', `${c.doute ? 'Doute' : c.id === 'promesse' ? 'Attend' : 'Croit'} ${c.doute || c.id !== 'promesse' ? qu_(`<b>${echapper(t)}</b>`).replace('que <b>', voyelle(t) ? 'qu\'<b>' : 'que <b>') : `: <b>${echapper(t)}</b>`}`, c.src === 'ciel' ? `tu le lui as dit, ${f ? 'elle' : 'il'} attend de voir` : ''); }
+    for (const a of e.file.slice(0, 2)) if (a.src === 'ciel' && Actes.DEF[a.id] && a.id !== 'avertir') { const x = Actes.normal(h, a); let t = ''; try { t = a.o && a.o.sujet === 'verifier' ? `demander des explications à ${Esprit.nomDe(a.qui)}` : Actes.infinitif(h, x); } catch (_) { } if (t) ligne('📌', `Doit encore <b>${echapper(t)}</b>`); }
+    const d = e.dits.filter(y => y.suite.length).slice(-3).reverse();
+    poser(z, (l.length ? `<h4>Dans sa tête</h4><div class="ame">${l.join('')}</div>` : '') + (d.length ? `<h4>Ce que tes mots ont changé</h4><div class="suites">${d.map(y => `<div><i>« ${echapper(y.txt)} »</i><small>an ${y.an}</small>${y.suite.slice(-2).map(s => `<p>${echapper(s.txt)}${s.an > y.an ? `<small>an ${s.an}</small>` : ''}</p>`).join('')}</div>`).join('')}</div>` : ''));
+  }
+
   // --- parler à quelqu'un ---
   const echanges = new Map(); // ce qu'on s'est dit depuis l'ouverture du jeu
   let conversation = 0;
+  const suspendues = new Map();
   function noterEchange(id, qui, txt, ref) { const l = echanges.get(id) || []; l.push({ qui, txt, ref }); if (l.length > 24) l.shift(); echanges.set(id, l); remplirEchange(id); }
   function remplirEchange(id) {
     const z = $('fEchange'); if (!z || !fiche || fiche.id !== id) return;
     const l = echanges.get(id) || [];
-    z.innerHTML = l.slice(-7).map(e => `<div class="${e.qui}">${e.ref ? `<b>${echapper(e.ref)}</b> ` : ''}${echapper(e.txt)}</div>`).join('');
+    z.innerHTML = l.slice(-14).map(e => e.qui === 'compris' ? `<div class="compris${e.ref.ok === false ? ' refuse' : e.ref.ok ? ' accepte' : ''}"><span>${e.ref.ordre ? '🧠 compris : ' : '🧠 '}${echapper(e.txt)}</span>${(e.ref.puces || []).map(p => `<em class="${p.plus ? 'plus' : 'moins'}">${p.plus ? '+' : '−'} ${echapper(p.t)}</em>`).join('')}</div>` : `<div class="${e.qui}">${e.ref ? `<b>${echapper(e.ref)}</b> ` : ''}${echapper(e.txt)}</div>`).join('');
     z.scrollTop = z.scrollHeight;
   }
   function remplirIdees(id) { const z = $('fIdees'), h = G.habs.get(id); if (z && h && !estBebe(h)) z.innerHTML = Oreille.suggestions(h).map(s => `<button type="button" data-dire="1">${echapper(s)}</button>`).join(''); else if (z) z.innerHTML = ''; }
@@ -362,29 +382,53 @@ const Interface = (() => {
     if (estBebe(h)) { await temps_(1300); if (G !== monde || !G.habs.has(id)) return; noterEchange(id, 'lui', choisir(['Gah.', '…', 'Bou !', '(Un petit poing s\'agite vers le ciel.)']), h.prenom); return; }
     const retenir = () => { // il s'arrête pour écouter, sauf s'il court un danger ou s'il est pris dans une cérémonie
       if (h.mort || h.dedans || h.dansBateau || h.tenu) return;
-      if (h.tache && ['combattre', 'fuir', 'nager', 'assaut', 'noce', 'adieu', 'veillee', 'berceau', 'dormir'].includes(h.tache.type) && h.tache.type !== 'dormir') return;
+      if (h.tache && ['combattre', 'fuir', 'nager', 'assaut', 'noce', 'adieu', 'veillee', 'berceau', 'invention', 'assemblee', 'dormir'].includes(h.tache.type) && h.tache.type !== 'dormir') return;
       if (h.tache && h.tache.type === 'ecouteCiel') { h.tache.fin = h.tache.t + 9; return; }
+      if (h.tache && h.tache.type !== 'discussion') suspendues.set(id, h.tache); // il reprendra ce qu'il faisait
       h._act = h.act; finTache(h); h.tache = { type: 'ecouteCiel', t: 0 };
     };
+    const conclure = () => { // les effets de tes paroles, même si tu l'as interrompu
+      if (r.apres) { const f = r.apres; r.apres = null; f(); }
+      const s = suspendues.get(id); suspendues.delete(id); if (!s || h.mort || h.dedans) return;
+      if (!h.tache || h.tache.type === 'ecouteCiel') { if (jeton !== conversation) { suspendues.set(id, s); return; } if (h.tache) finTache(h); s.t = Math.min(s.t, 20); h.tache = s; } else if (s.x && s.x.src === 'ciel' && s !== h.tache) Actes.enFile(h, s.x, { t0: G.temps + 8 });
+    };
+    let r = {};
     retenir();
     await temps_(1150);
     if (G !== monde || !G.habs.has(id)) return;
-    const r = Oreille.entendre(h, texte);
+    r = Oreille.entendre(h, texte);
+    for (const c of r.compris) noterEchange(id, 'compris', c.txt, c); // ce qu'il a compris, et ce qui a pesé
     for (const x of r.lignes) {
-      if (G !== monde || !G.habs.has(id) || jeton !== conversation) return;
+      if (G !== monde || !G.habs.has(id)) return;
+      if (jeton !== conversation) { conclure(); return; }
       retenir();
       if (x.g) Ame.geste(h, x.g, 1.7); if (x.e) Ame.emouvoir(h, x.e, 6);
       const d = clamp(1.5 + x.txt.length * 0.043, 1.8, 5);
       h.parole = { txt: x.txt, t: d, d, ton: x.ton || 'dit' };
       Vie.parler(h, x.txt, x.ton || 'dit', d); Son.voix(h, x.txt, x.ton || 'dit');
       noterEchange(id, 'lui', x.txt, h.prenom);
-      await temps_(d * 820);
+      await temps_(d * 740);
     }
-    if (G !== monde || !G.habs.has(id) || jeton !== conversation) return;
+    if (G !== monde || !G.habs.has(id)) return;
+    if (jeton !== conversation) { conclure(); return; }
     if (r.temoin && G.habs.has(r.temoin.u.id) && !r.temoin.u.dedans) { const w = r.temoin.u, x = r.temoin.l; if (x.g) Ame.geste(w, x.g, 1.6); Vie.parler(w, x.txt, 'dit', 2.4); Son.voix(w, x.txt, 'dit'); noterEchange(id, 'autre', x.txt, w.prenom); }
-    if (r.apres) r.apres();
-    if (r.obeit) noterEchange(id, 'fait', `${h.prenom} ${h.sexe === 'f' ? 'est partie' : 'est parti'} le faire.`);
-    remplirIdees(id);
+    conclure();
+    if (r.obeit) noterEchange(id, 'fait', r.demain ? `${h.prenom} le fera demain matin.` : `${h.prenom} s'en occupe.`);
+    if (r.aide) noterEchange(id, 'fait', 'Si tu parles de toi, pas du jeu : le 3114 répond jour et nuit, gratuitement. Et parle à quelqu\'un près de toi, ce soir.');
+    remplirIdees(id); majFiche(true);
+  }
+  // quelqu'un revient te dire ce que tes paroles ont changé
+  let dernierRetour = 0;
+  function retour(h, txt, o = {}) {
+    if (!actifUI) return;
+    noterEchange(h.id, 'lui', txt, h.prenom);
+    if (fiche && fiche.type === 'hab' && fiche.id === h.id && Jeu.vitesse <= 3) { majFiche(true); return; }
+    const t = performance.now(); if (t - dernierRetour < (G.favoris.has(h.id) ? 600 : 1800)) return; dernierRetour = t;
+    const zone = $('annonces'); while (zone.children.length >= 5) zone.removeChild(zone.firstChild);
+    const d = document.createElement('div'); d.className = 'annonce retour-a' + (o.mal ? ' mal' : '');
+    d.innerHTML = `<span class="ic">💬</span><span><span class="an">${echapper(nomComplet(h))} te parle</span>« ${echapper(txt)} »</span>`;
+    d.addEventListener('click', () => { if (G.habs.has(h.id)) ouvrir({ type: 'hab', id: h.id }, true); d.remove(); });
+    zone.appendChild(d); setTimeout(() => { d.classList.add('part'); setTimeout(() => d.remove(), 700); }, 9000);
   }
   function parlerFiche() { const i = $('fTexte'); if (i) { i.focus(); return true; } return false; }
 
@@ -451,6 +495,7 @@ const Interface = (() => {
       <div class="sous">${NIVEAUX_VILLAGE[v.niveau]} ${RACES[v.race].nom.toLowerCase()} · fondé en l'an ${Math.floor(v.fondation / AN) + 1}<br>${r ? lienRoy(r) + (r.capitale === v.id ? ' · capitale' : '') : ''}</div>
       <div class="actions"><button data-lien="vil:${v.id}">📍 Aller voir</button><button data-a="fermer">✕</button></div></div></div>
       <div class="activite">${membres.length} habitants${chef ? ' · ' + (chef.sexe === 'f' ? 'cheffe' : 'chef') + ' : ' + lienHab(chef.id) : ''}${v.fete > 0 ? ' · 🎉 fête !' : ''}${v.feux ? ' · 🔥 incendie !' : ''}${v.nomCiel ? `<br><span class="sous">Ici, on t'appelle « ${echapper(v.nomCiel)} ».</span>` : ''}</div>
+      ${v.savoirs ? `<div class="ev-mini" data-evolution="${v.id}"><span>${AGES[Savoirs.age(v)].ic} <b>${AGES[Savoirs.age(v)].nom}</b>${VOIES[v.voie] ? ` · ${VOIES[v.voie].ic} ${VOIES[v.voie].nom.replace('la ', '')}` : ''}</span><small>${v.recherche ? `On cherche ${echapper(Savoirs.nomMin(v.recherche.id, v.race))}. ` : ''}Voir leur évolution ›</small></div>` : ''}
       <h4>Réserves</h4><div class="ressources">${res}</div>
       <h4>Métiers</h4><div class="traits">${Object.entries(metiers).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="trait">${(METIERS[m] || [m])[0]} × ${n}</span>`).join('')}</div>
       <h4>Bâtiments</h4><div class="traits">${Object.entries(bats).map(([n, c]) => `<span class="trait">${n}${c > 1 ? ' × ' + c : ''}</span>`).join('')}${chantiers.map(b => `<span class="trait">🚧 ${nomBatiment(b)} ${Math.round(b.prog * 100)} %</span>`).join('')}</div>
@@ -549,17 +594,17 @@ const Interface = (() => {
   function basculerFenetre(nom) { if (fenetre === nom) fermerFenetre(); else ouvrirFenetre(nom); }
   function ouvrirFenetre(nom) {
     fenetre = nom;
-    $('fenetre').classList.remove('cache');
+    $('fenetre').classList.remove('cache'); $('fenetre').classList.toggle('large', nom === 'evolution'); $('fenCorps')._ev = $('fenCorps')._p = '';
     document.querySelectorAll('[data-fen]').forEach(b => b.classList.toggle('actif', b.dataset.fen === nom));
-    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', courbes: 'Courbes de population', prieres: 'Les prières', options: 'Options et sauvegardes' };
+    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', courbes: 'Courbes de population', prieres: 'Les prières', evolution: 'L\'évolution des villages', options: 'Options et sauvegardes' };
     $('fenTitre').textContent = titres[nom];
-    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, prieres: remplirPrieres, courbes: remplirCourbes, options: remplirOptions })[nom]();
+    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, prieres: remplirPrieres, evolution: () => Evolution.remplir($('fenCorps')), courbes: remplirCourbes, options: remplirOptions })[nom]();
   }
-  function fermerFenetre() { fenetre = null; $('fenetre').classList.add('cache'); document.querySelectorAll('[data-fen]').forEach(b => b.classList.remove('actif')); }
+  function fermerFenetre() { fenetre = null; Evolution.arreter(); $('fenetre').classList.add('cache'); document.querySelectorAll('[data-fen]').forEach(b => b.classList.remove('actif')); }
 
   function remplirChronique() {
     const corps = $('fenCorps');
-    const filtres = [['tout', 'Tout'], ['grands', 'Grands moments'], ['naissance', 'Naissances'], ['mariage', 'Mariages'], ['mort', 'Morts'], ['fondation', 'Villages'], ['guerre', 'Guerres et paix'], ['catastrophe', 'Catastrophes'], ['fav', '⭐ Favoris']];
+    const filtres = [['tout', 'Tout'], ['grands', 'Grands moments'], ['naissance', 'Naissances'], ['mariage', 'Mariages'], ['mort', 'Morts'], ['fondation', 'Villages'], ['savoir', '💡 Savoirs'], ['guerre', 'Guerres et paix'], ['catastrophe', 'Catastrophes'], ['fav', '⭐ Favoris']];
     const liste = G.chronique.filter(e => {
       if (filtre === 'tout') return true;
       if (filtre === 'grands') return e.imp >= 1;
@@ -671,5 +716,5 @@ const Interface = (() => {
     } catch (e) { }
   }
 
-  return { init, parlerA, parlerFiche, nouvellePriere, flaner, legende, exaucer, basculerFenetre, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
+  return { init, retour, parlerA, parlerFiche, nouvellePriere, flaner, legende, exaucer, basculerFenetre, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
 })();

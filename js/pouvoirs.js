@@ -12,7 +12,7 @@ const CATEGORIES = [
 
 const POUVOIRS = [
   { id: 'inspecter', cat: 'divin', nom: 'Observer', ic: '🔍', desc: 'Clique sur un habitant, un animal, un bâtiment ou un village pour tout savoir de lui.' },
-  { id: 'parler', cat: 'divin', nom: 'Parler', ic: '💬', desc: 'Clique sur un habitant et parle-lui : il te répondra. Il t\'obéira peut-être.' },
+  { id: 'parler', cat: 'divin', nom: 'Parler', ic: '💬', desc: 'Clique sur un habitant et parle-lui avec tes mots. Il réfléchit, te répond, et peut changer de vie… ou te demander pourquoi.' },
   { id: 'main', cat: 'divin', nom: 'Main divine', ic: '✋', desc: 'Attrape un habitant ou un animal et dépose-le ailleurs.' },
   { id: 'favori', cat: 'divin', nom: 'Favori', ic: '⭐', desc: 'Marque un habitant : tu seras prévenu de ce qui lui arrive.' },
 
@@ -39,6 +39,7 @@ const POUVOIRS = [
   { id: 'abondance', cat: 'bienfaits', nom: 'Abondance', ic: '🍞', desc: 'Remplit le grenier du village le plus proche.' },
   { id: 'guerir', cat: 'bienfaits', nom: 'Guérison', ic: '💚', desc: 'Soigne les blessés et les malades.', pinceau: true },
   { id: 'heros', cat: 'bienfaits', nom: 'Héros', ic: '🛡️', desc: 'Clique sur un habitant : il devient un héros, plus fort, et vivra plus longtemps.' },
+  { id: 'inspirer', cat: 'bienfaits', nom: 'Inspiration', ic: '💡', desc: 'Clique sur un habitant : une idée lui traverse la tête, et son village avance d\'un bond dans ce qu\'il cherche.' },
   { id: 'concorde', cat: 'bienfaits', nom: 'Concorde', ic: '🕊️', desc: 'Clique sur un village : son royaume fait la paix avec tous ses ennemis.' },
 
   { id: 'foudre', cat: 'calamites', nom: 'Foudre', ic: '⚡', desc: 'Frappe le sol, peut tuer et mettre le feu.' },
@@ -168,6 +169,20 @@ const Pouvoirs = (() => {
         Effets.ajouter('etoiles', h.x, h.y - 0.4, { n: 30, r: 0.6 });
         Son.jouer('benir', h.x, h.y);
         Effets.rayon(h.x, h.y); Ciel.acte('heros', h.x, h.y, 4, { qui: h }); Ame.verifierReve(h);
+        break;
+      }
+      case 'inspirer': {
+        if (!debut) break;
+        const h = cible && cible.type === 'hab' ? cible.o : null;
+        if (!h || estBebe(h)) { Interface.message('Clique sur un habitant pour lui souffler une idée.'); break; }
+        if (estEnfant(h)) { Interface.message(`${h.prenom} a déjà mille idées. Attends que ${ilElle(h)} grandisse.`); break; }
+        const r = Savoirs.inspirer(h);
+        if (!r || !r.ok) { Interface.message(r ? 'Son village sait déjà tout ce qui est à sa portée.' : `${h.prenom} n'a pas de village où faire vivre une idée.`); break; }
+        Effets.rayon(h.x, h.y); Effets.ajouter('etoiles', h.x, h.y - 0.8, { n: 16, r: 0.3 }); Son.jouer('benir', h.x, h.y); bulle(h, '💡', 3);
+        Ame.geste(h, 'pointe', 2); Ame.emouvoir(h, 'emerveille', 7); Ame.dire(h, choisir(['Attends. ATTENDS.', 'Et si… Oh. Oh !', 'Je viens de penser à quelque chose de très bête. Ou de très grand.', 'Ça vient de tomber dans ma tête.']));
+        Ame.souvenir(h, 'miracle', 'Une idée m\'est tombée du ciel, toute chaude.', 7); h.ame.foi = Math.min(100, h.ame.foi + 10);
+        noter(`Une idée tombe du ciel dans la tête ${de_(nomComplet(h))} : ${Savoirs.nomMin(r.ok, h.race)}.`, { type: 'divin', x: h.x, y: h.y, qui: [h.id] });
+        Interface.message(`${h.prenom} pense ${Savoirs.aNom(r.ok, h.race)}.`);
         break;
       }
       case 'concorde': {

@@ -58,6 +58,7 @@ const Persos = (() => {
       case 'couche': p.couche = true; p.dos = true; p.bA = (T % 5) < 2.6 ? -1.7 + Math.sin(T * 2) * 0.12 : 0.6; p.bB = 0.5; break;
       case 'flute': p.bA = -1.95; p.bB = -1.75; p.outil = 'flute'; p.rot = Math.sin(T * 2.4) * 0.07; p.teteBas = 0.1; p.ferme = true; break;
       case 'tambour': { const c = Math.sin(T * 11); p.assis = true; p.bA = -0.95 + c * 0.4; p.bB = -0.95 - c * 0.4; p.outil = 'tambour'; break; }
+      case 'pousse': p.bA = -1.4; p.bB = -1.3; p.rot = 0.2; p.jA = 0.35; p.jB = -0.4; break;
       case 'offre': p.genou = true; p.bA = -1.35 + Math.sin(T * 2) * 0.05; p.bB = 0.2; break;
     }
     if (h.parole && h.parole.ton !== 'pense' && !p.couche) p.bouche = Math.sin(T * 17 + h.id) > (h.parole.t < 0.35 ? 2 : -0.1) ? 1 : 0;
@@ -91,6 +92,7 @@ const Persos = (() => {
       case 'bras_haut': vers('bA', -2.85); vers('bB', -2.75); p.leve = f; p.mainLibre = true; break;
       case 'lance': vers('bA', g.t / g.d < 0.5 ? -3.2 : -0.9); p.mainLibre = true; break;
       case 'caresse': vers('rot', 0.42); vers('bA', -0.75 + Math.sin(T * 7) * 0.2); p.mainLibre = true; break;
+      case 'brandit': vers('bA', -2.75 + Math.sin(T * 9) * 0.12); p.y -= Math.abs(Math.sin(T * 5)) * 2 * f; break;
       case 'etire': vers('bA', -2.95); vers('bB', -2.85); vers('rot', -0.1); p.y -= 1.5 * f; p.ferme = true; p.bouche = f > 0.7 ? 1 : 0; p.mainLibre = true; break;
     }
   }
@@ -120,6 +122,7 @@ const Persos = (() => {
   }
 
   function outilDeMetier(h) {
+    if (h.metier === 'soldat' && h.eq && h.eq.arme) return h.eq.arme.t;
     switch (h.metier) {
       case 'bucheron': return 'hache';
       case 'mineur': return 'pioche';
@@ -132,26 +135,28 @@ const Persos = (() => {
     return null;
   }
 
-  function dessinerOutil(ctx, outil, coulRoy) {
+  let metal = null; // couleur du fer de l'outil, selon ce que la forge a donné
+  function dessinerOutil(ctx, outil, coulRoy, piece) {
     ctx.lineCap = 'round';
+    if (piece && piece.t === outil && Ages.arme(ctx, piece)) return;
     switch (outil) {
       case 'hache': case 'hacheGuerre':
         ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -13); ctx.stroke();
-        ctx.fillStyle = '#b8bcc4'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(6, -15); ctx.quadraticCurveTo(8, -10, 6, -6); ctx.lineTo(0, -9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = TRAIT; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = metal || '#b8bcc4'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(6, -15); ctx.quadraticCurveTo(8, -10, 6, -6); ctx.lineTo(0, -9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = TRAIT; ctx.lineWidth = 1; ctx.stroke();
         if (outil === 'hacheGuerre') { ctx.fillStyle = '#b8bcc4'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(-5, -15); ctx.quadraticCurveTo(-7, -10, -5, -6); ctx.lineTo(0, -9); ctx.fill(); ctx.stroke(); }
         break;
       case 'pioche':
         ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -13); ctx.stroke();
-        ctx.strokeStyle = '#8a8e96'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-7, -9); ctx.quadraticCurveTo(0, -16, 7, -9); ctx.stroke(); break;
+        ctx.strokeStyle = metal || '#8a8e96'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-7, -9); ctx.quadraticCurveTo(0, -16, 7, -9); ctx.stroke(); break;
       case 'houe':
         ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(0, -18); ctx.stroke();
-        ctx.strokeStyle = '#8a8e96'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(5, -15); ctx.stroke(); break;
+        ctx.strokeStyle = metal || '#8a8e96'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(5, -15); ctx.stroke(); break;
       case 'faucille':
         ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -4); ctx.stroke();
-        ctx.strokeStyle = '#c8ccd4'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(3, -6, 5, Math.PI, Math.PI * 2.2); ctx.stroke(); break;
+        ctx.strokeStyle = metal || '#c8ccd4'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(3, -6, 5, Math.PI, Math.PI * 2.2); ctx.stroke(); break;
       case 'marteau':
         ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -9); ctx.stroke();
-        ctx.fillStyle = '#7a7e86'; ctx.fillRect(-3.5, -12, 7, 4); ctx.strokeStyle = TRAIT; ctx.lineWidth = 0.8; ctx.strokeRect(-3.5, -12, 7, 4); break;
+        ctx.fillStyle = metal || '#7a7e86'; ctx.fillRect(-3.5, -12, 7, 4); ctx.strokeStyle = TRAIT; ctx.lineWidth = 0.8; ctx.strokeRect(-3.5, -12, 7, 4); break;
       case 'canne':
         ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(0, -26); ctx.stroke(); break;
       case 'arc':
@@ -295,7 +300,7 @@ const Persos = (() => {
     bras(ctx, -1, epaule + 1.5, p.bB, haut * 0.72, habitS, assombrir(peau, 0.1), epa);
     // bouclier au dos (soldats)
     const outilMetier = outilDeMetier(h);
-    if (h.metier === 'soldat' && (outilMetier === 'epee' || outilMetier === 'hacheGuerre') && !p.couche) {
+    if (h.metier === 'soldat' && ['epee', 'hacheGuerre', 'lance', 'couperet'].includes(outilMetier) && !p.couche) {
       ctx.fillStyle = coulRoy; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(-larg + 1, epaule + 7, 6.5, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#d8c070'; ctx.beginPath(); ctx.arc(-larg + 1, epaule + 7, 1.8, 0, 7); ctx.fill();
@@ -323,7 +328,8 @@ const Persos = (() => {
       SPR.rectArrondi(ctx, -larg + 0.5, epaule - 2.5, larg * 2 - 1, 5.5, 2.5); ctx.fill(); ctx.stroke();
     }
     if (h.metier === 'forgeron') { ctx.fillStyle = '#5a3a24'; ctx.fillRect(-2, epaule + 3, larg + 1, hanche - epaule); }
-    if (h.metier === 'soldat' && h.race !== 'sylvain') { ctx.fillStyle = 'rgba(180,186,196,0.85)'; SPR.rectArrondi(ctx, -larg + 1, epaule, larg * 2 - 2, (hanche - epaule) * 0.6, 2); ctx.fill(); }
+    const ra = Equipement.rangDe(h, 'armure');
+    if (h.metier === 'soldat' && ra) Ages.armure(ctx, ra, h.race, larg, epaule, hanche);
     // porter quelque chose
     if (h.porte && !p.couche) dessinerCharge(ctx, h.porte.res, larg, epaule, hanche, t);
     // tête
@@ -402,8 +408,10 @@ const Persos = (() => {
     let outil = p.outil || null;
     if (!outil && h.torche) outil = 'torche';
     if (!outil && !h.porte && (h.marche || p.assis === false) && outilMetier && !['parle', 'danse', 'joue', 'prie', 'pleure', 'mange', 'cueille', 'seme', 'dort', 'nage', 'assis'].includes(h.anim) && !enfant) outil = outilMetier;
-    if (h.anim === 'combat') outil = outilMetier && ['epee', 'hacheGuerre', 'couperet'].includes(outilMetier) ? outilMetier : (h.metier === 'chasseur' ? 'arc' : null);
+    if (h.anim === 'combat') outil = outilMetier && ['epee', 'hacheGuerre', 'couperet', 'lance'].includes(outilMetier) ? outilMetier : (h.metier === 'chasseur' ? 'arc' : null);
     if (!outil && vieux && !p.assis && !p.couche) outil = 'baton';
+    const piece = h.metier === 'soldat' && h.eq ? h.eq.arme : null, deLoin = piece && ['arbalete', 'mousquet', 'fusil', 'arcLong'].includes(piece.t);
+    if (h.anim === 'arc' && deLoin) outil = piece.t;
     let bA = p.bA;
     const enAction = !!p.outil || h.anim === 'combat';
     if (p.mainLibre && !p.outil && h.anim !== 'combat') outil = null;
@@ -418,14 +426,16 @@ const Persos = (() => {
       ctx.save(); ctx.translate(main[0], main[1]);
       let rot;
       if (outil === 'canne') rot = 0.98;
-      else if (outil === 'arc' || outil === 'feuille' || outil === 'fleur' || outil === 'flute' || outil === 'tambour' || outil === 'pomme') rot = 0;
+      else if (outil === 'lance') rot = h.anim === 'combat' ? 1.5 : 0.04;
+      else if (deLoin && outil === piece.t && outil !== 'arcLong') rot = h.anim === 'arc' ? 0 : outil === 'arbalete' ? 0.5 : -1.75; // en joue, ou à l'épaule
+      else if (outil === 'arc' || outil === 'arcLong' || outil === 'feuille' || outil === 'fleur' || outil === 'flute' || outil === 'tambour' || outil === 'pomme') rot = 0;
       else if (outil === 'baton') rot = 0;
       else if (outil === 'torche') rot = -0.2;
       else if (enAction) rot = bA + Math.PI;
       else rot = bA * 0.4 + 2.6; // l'outil tenu le long du corps
       ctx.rotate(rot);
       if (outil === 'pomme') { ctx.fillStyle = '#d83a2a'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(2.5, -1.5, 2.6, 0, 7); ctx.fill(); ctx.stroke(); }
-      else dessinerOutil(ctx, outil, coulRoy);
+      else { const ro = Equipement.rangDe(h, 'outil'); metal = h.metier === 'soldat' ? null : ro ? Ages.LAME[ro] : '#94866e'; dessinerOutil(ctx, outil, coulRoy, piece); metal = null; }
       ctx.restore();
     }
     if (p.croise > 0.5) { ctx.strokeStyle = TRAIT; ctx.lineWidth = epa + 2; ctx.beginPath(); ctx.moveTo(-3, epaule + 8); ctx.lineTo(6, epaule + 7); ctx.stroke(); ctx.strokeStyle = habit; ctx.lineWidth = epa; ctx.stroke(); }
@@ -521,6 +531,7 @@ const Persos = (() => {
         ctx.fillStyle = '#e8e2d2'; ctx.beginPath(); ctx.arc(0, ty, r + 1.6, Math.PI * 0.75, Math.PI * 2.05); ctx.lineTo(-r * 0.3, ty + r * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke(); break;
       case 'soldat': {
         const race = h.race;
+        if (Ages.casque(ctx, Equipement.rangDe(h, 'armure'), race, r, ty, coulRoy)) break;
         if (race === 'sylvain') { ctx.fillStyle = '#4f8a4a'; ctx.beginPath(); ctx.moveTo(-r - 1, ty); ctx.quadraticCurveTo(-2, ty - r - 9, r + 1, ty - 1); ctx.quadraticCurveTo(0, ty - r * 0.5, -r - 1, ty); ctx.fill(); ctx.stroke(); }
         else if (race === 'orque') { ctx.fillStyle = '#4a4a52'; ctx.beginPath(); ctx.arc(0, ty - 1, r + 1, Math.PI, 0); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#d8ccb0'; ctx.beginPath(); ctx.moveTo(-2, ty - r - 1); ctx.lineTo(0, ty - r - 7); ctx.lineTo(2, ty - r - 1); ctx.fill(); }
         else { ctx.fillStyle = '#a8aeb8'; ctx.beginPath(); ctx.arc(0, ty - 1, r + 1, Math.PI, 0); ctx.fill(); ctx.stroke(); ctx.fillRect(-r - 3, ty - 2, 2 * r + 6, 2.4); ctx.strokeRect(-r - 3, ty - 2, 2 * r + 6, 2.4);

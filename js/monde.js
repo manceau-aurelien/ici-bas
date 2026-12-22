@@ -26,6 +26,7 @@ function creerGrilles(W, H) {
     terr: new Int32Array(N), occ: new Int32Array(N), bloc: new Uint8Array(N),
     champ: new Int32Array(N), champEtat: new Float32Array(N),
     poisson: new Float32Array(N), type: new Uint8Array(N), ile: new Int32Array(N),
+    mur: new Uint8Array(N), murPv: new Float32Array(N), murVil: new Int32Array(N), // enceintes (defenses.js)
     tailleIle: [0]
   };
 }

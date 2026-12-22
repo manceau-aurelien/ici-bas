@@ -326,7 +326,7 @@ const SPR = (() => {
     const d = DEF_BAT[type];
     const w = d.w, h = d.h;
     const marge = 40;
-    const hauteurSup = type === 'tour' ? 3.2 : type === 'centre' ? (niv >= 4 ? 3.2 : niv >= 2 ? 2.4 : 1.2) : type === 'temple' ? 2.6 : 1.9;
+    const hauteurSup = type === 'tour' ? 3.4 : type === 'moulin' || type === 'atelier' ? 2.7 : type === 'maison' && niv === 3 ? 2.6 : type === 'centre' ? (niv >= 4 ? 3.2 : niv >= 2 ? 2.4 : 1.2) : type === 'temple' ? 2.6 : 1.9;
     const c = toile(w * S + marge * 2, (h + hauteurSup) * S + marge);
     const ctx = c.getContext('2d');
     const ax = marge, ay = c.height - marge * 0.5;
@@ -337,7 +337,7 @@ const SPR = (() => {
     const m = MAT[race] || MAT.humain;
     const f = {
       maison: peindreMaison, centre: peindreCentre, grenier: peindreGrenier, ponton: peindrePonton, mine: peindreMine,
-      forge: peindreForge, temple: peindreTemple, tour: peindreTour, caserne: peindreCaserne, port: peindrePort
+      forge: peindreForge, temple: peindreTemple, tour: peindreTour, caserne: peindreCaserne, port: peindrePort, moulin: peindreMoulin, ecole: peindreEcole, atelier: peindreAtelier
     }[type];
     f(ctx, info, W, h * S, niv, race, m, couleur);
     return info;
@@ -433,7 +433,60 @@ const SPR = (() => {
     info.drapeaux.push({ x: x + 1, y: y - h + 3, t: 1 });
   }
 
+  // le dernier cri : deux étages, des vitres partout, et la marque de chaque peuple
+  function peindreGrandeMaison(ctx, info, W, H, race, m) {
+    const x = 8, larg = W - 16;
+    if (race === 'sylvain') { // un arbre à lanternes, plus haut que les autres
+      peindreMaison(ctx, info, W, H, 2, race, m);
+      ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2 - 46, -92); ctx.quadraticCurveTo(W / 2, -78, W / 2 + 46, -92); ctx.stroke();
+      ctx.fillStyle = '#b48a56'; ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1.6; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(W / 2 + s * 40, -104, 14, 0, 7); ctx.fill(); ctx.stroke(); fenetre(ctx, info, W / 2 + s * 40 - 5, -110, 10, 11, true); }
+      for (let i = 0; i < 6; i++) { const lx = W / 2 - 44 + i * 17.6, ly = -76 + Math.sin(i * 2) * 5; ctx.strokeStyle = '#5a4a2a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(lx, ly - 9); ctx.lineTo(lx, ly); ctx.stroke(); ctx.fillStyle = '#ffe9a0'; ctx.beginPath(); ctx.arc(lx, ly + 3, 3.6, 0, 7); ctx.fill(); contour(ctx, '#8a6a2a', 1); info.lumieres.push({ x: lx, y: ly + 3, r: 0.6 }); }
+      return;
+    }
+    const pierre = race !== 'orque', mur = race === 'humain' ? '#d9c7a4' : race === 'nain' ? '#aaa39a' : '#5b5550', toit = race === 'humain' ? '#3f5f7c' : race === 'nain' ? '#3e4656' : '#43404a';
+    const hm = 96, ht = race === 'nain' ? 30 : 48;
+    facade(ctx, info, x, larg, hm, ht, { m, mur, pierre, rondins: false, toit, toitS: assombrir(toit, 0.35), toitForme: race === 'nain' ? 'plat' : undefined, motif: 'ardoise', debord: 8 });
+    ctx.fillStyle = race === 'nain' ? '#d6b040' : race === 'orque' ? '#8a3028' : '#7a5a3a'; ctx.strokeStyle = '#2a1c12'; ctx.lineWidth = 1.4; ctx.fillRect(x - 2, -52, larg + 4, 5); ctx.strokeRect(x - 2, -52, larg + 4, 5);
+    porte(ctx, W / 2 - 11, 22, 36, race === 'orque' ? '#3a3036' : '#5a3a22', race !== 'orque');
+    for (const fx of [x + 9, x + larg - 24]) fenetre(ctx, info, fx, -40, 15, 18, false, race === 'humain' ? '#3f6a7a' : null);
+    for (const fx of [x + 9, W / 2 - 7, x + larg - 24]) fenetre(ctx, info, fx, -84, 15, 20, false, race === 'humain' ? '#3f6a7a' : null);
+    if (race === 'orque') { ctx.fillStyle = '#c8ccd4'; ctx.strokeStyle = '#2a1c12'; ctx.lineWidth = 1; for (let i = 0; i < 7; i++) for (const yy of [-10, -62]) { ctx.beginPath(); ctx.arc(x + 6 + i * (larg - 12) / 6, yy, 1.8, 0, 7); ctx.fill(); } ctx.fillStyle = '#d8ccb0'; for (const s of [0.18, 0.5, 0.82]) { const px = x + larg * s; ctx.beginPath(); ctx.moveTo(px - 4, -hm - ht + 5); ctx.lineTo(px, -hm - ht - 14); ctx.lineTo(px + 4, -hm - ht + 5); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+    else { ctx.fillStyle = '#7a5a3a'; for (const fx of [x + 7, x + larg - 26]) { ctx.fillRect(fx, -63, 20, 4); ctx.fillStyle = '#e86a8a'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(fx + 3 + i * 4.6, -65, 2.1, 0, 7); ctx.fill(); } ctx.fillStyle = '#7a5a3a'; } }
+    cheminee(ctx, info, x + 12, -hm - ht + 26, 12, 34, '#8a7468'); cheminee(ctx, info, x + larg - 24, -hm - ht + 26, 12, 34, '#8a7468');
+    mat(ctx, info, W / 2, -hm - ht, 16);
+    ctx.strokeStyle = '#3a322a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(W / 2 + 15, -42); ctx.lineTo(W / 2 + 21, -42); ctx.stroke(); ctx.fillStyle = '#ffe9a0'; ctx.fillRect(W / 2 + 18, -41, 6, 8); info.lumieres.push({ x: W / 2 + 21, y: -37, r: 0.8 });
+  }
+
+  function peindreMoulin(ctx, info, W, H, niv, race, m) {
+    const cl = race === 'humain' ? '#e6d8b8' : race === 'nain' ? '#a09a92' : race === 'orque' ? '#7a5c40' : '#c9b080', toit = race === 'sylvain' ? '#5f9a48' : race === 'orque' ? '#5a3a2a' : '#8a3f2a';
+    ctx.beginPath(); ctx.moveTo(W / 2 - 36, 0); ctx.lineTo(W / 2 - 24, -96); ctx.lineTo(W / 2 + 24, -96); ctx.lineTo(W / 2 + 36, 0); ctx.closePath(); ctx.fillStyle = cl; ctx.fill(); contour(ctx, '#3a2c20', 2.2);
+    ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.beginPath(); ctx.moveTo(W / 2 + 6, 0); ctx.lineTo(W / 2 + 6, -96); ctx.lineTo(W / 2 + 24, -96); ctx.lineTo(W / 2 + 36, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,44,30,0.4)'; ctx.lineWidth = 1.3; for (let y = -14; y > -92; y -= 14) { const e = 36 + y * 0.125; ctx.beginPath(); ctx.moveTo(W / 2 - e + 1, y); ctx.lineTo(W / 2 + e - 1, y); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(W / 2 - 31, -94); ctx.quadraticCurveTo(W / 2 - 22, -136, W / 2, -140); ctx.quadraticCurveTo(W / 2 + 22, -136, W / 2 + 31, -94); ctx.closePath(); ctx.fillStyle = toit; ctx.fill(); contour(ctx, assombrir(toit, 0.4), 2.2);
+    porte(ctx, W / 2 - 10, 20, 32, '#5a3e26', true); fenetre(ctx, info, W / 2 - 6, -66, 12, 13, false);
+    for (const [sx, sy] of [[W / 2 + 40, -6], [W / 2 + 50, -4], [W / 2 - 46, -5]]) { ctx.fillStyle = '#e2d2a8'; ctx.beginPath(); ctx.ellipse(sx, sy, 7, 9, 0, 0, 7); ctx.fill(); contour(ctx, '#7a6a4a', 1.4); }
+  }
+  function peindreEcole(ctx, info, W, H, niv, race, m) {
+    const x = 6, larg = W - 12, mur = race === 'orque' ? '#7a5a3e' : race === 'sylvain' ? '#d9c79a' : race === 'nain' ? '#a29a90' : '#efe0bc', toit = race === 'sylvain' ? '#4f8f5e' : race === 'orque' ? '#6a4030' : '#3f7a72';
+    facade(ctx, info, x, larg, 54, 44, { m, mur, pierre: race === 'nain', rondins: race === 'orque', toit, toitS: assombrir(toit, 0.35), motif: race === 'sylvain' ? 'feuilles' : 'tuiles' });
+    for (const fx of [x + 8, x + 27, x + larg - 41, x + larg - 22]) fenetre(ctx, info, fx, -44, 13, 20, false);
+    porte(ctx, W / 2 - 10, 20, 32, '#7a3a2a', true);
+    const bx = W / 2 - 9, by = -98; ctx.fillStyle = mur; ctx.fillRect(bx, by - 20, 18, 24); ctx.strokeStyle = '#2a1c12'; ctx.lineWidth = 1.7; ctx.strokeRect(bx, by - 20, 18, 24); ctx.fillStyle = '#d8b040'; ctx.beginPath(); ctx.arc(W / 2, by - 8, 5, Math.PI, 0); ctx.lineTo(W / 2 + 6, by - 4); ctx.lineTo(W / 2 - 6, by - 4); ctx.fill(); ctx.stroke(); ctx.fillStyle = toit; ctx.beginPath(); ctx.moveTo(bx - 4, by - 19); ctx.lineTo(W / 2, by - 36); ctx.lineTo(bx + 22, by - 19); ctx.closePath(); ctx.fill(); contour(ctx, '#2a1c12', 1.6);
+    ctx.fillStyle = '#2f4a3c'; ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2.4; ctx.fillRect(x + larg - 26, -17, 22, 14); ctx.strokeRect(x + larg - 26, -17, 22, 14); ctx.strokeStyle = '#f2f2ea'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(x + larg - 22, -12); ctx.lineTo(x + larg - 13, -12); ctx.moveTo(x + larg - 22, -8); ctx.lineTo(x + larg - 9, -8); ctx.stroke();
+    mat(ctx, info, x + 10, -92, 12);
+  }
+  function peindreAtelier(ctx, info, W, H, niv, race, m) {
+    const x = 4, larg = W - 8, mur = race === 'sylvain' ? '#8a7450' : race === 'orque' ? '#5a4a42' : '#9a5644';
+    facade(ctx, info, x + 30, larg - 30, 58, 34, { m, mur, pierre: true, toit: '#4a4f5a', toitS: '#2e323c', motif: 'ardoise' });
+    ctx.fillStyle = mur; ctx.beginPath(); ctx.moveTo(x + 4, 0); ctx.lineTo(x + 9, -138); ctx.lineTo(x + 29, -138); ctx.lineTo(x + 34, 0); ctx.closePath(); ctx.fill(); contour(ctx, '#2a1c14', 2); ctx.strokeStyle = 'rgba(40,20,14,0.45)'; ctx.lineWidth = 1.2; for (let y = -10; y > -132; y -= 9) { ctx.beginPath(); ctx.moveTo(x + 6, y); ctx.lineTo(x + 32, y); ctx.stroke(); }
+    ctx.fillStyle = '#3a3434'; ctx.fillRect(x + 6, -146, 26, 9); ctx.strokeStyle = '#1e1814'; ctx.strokeRect(x + 6, -146, 26, 9); info.cheminees.push({ x: x + 19, y: -148 });
+    ctx.fillStyle = '#241814'; ctx.fillRect(x + 42, -34, 28, 34); const g = ctx.createRadialGradient(x + 56, -10, 2, x + 56, -10, 20); g.addColorStop(0, '#ffd060'); g.addColorStop(0.5, '#e86a20'); g.addColorStop(1, 'rgba(120,30,10,0)'); ctx.fillStyle = g; ctx.fillRect(x + 42, -34, 28, 34); info.feux.push({ x: x + 56, y: -10, r: 0.5, forge: true });
+    ctx.strokeStyle = '#2a1c14'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x + 32, -74); ctx.lineTo(x + 76, -74); ctx.lineTo(x + 76, -58); ctx.stroke(); ctx.strokeStyle = '#b87a3a'; ctx.lineWidth = 5; ctx.stroke();
+    fenetre(ctx, info, x + larg - 24, -52, 14, 14, false); mat(ctx, info, x + larg - 10, -88, 14);
+  }
+
   function peindreMaison(ctx, info, W, H, niv, race, m) {
+    if (niv >= 3) return peindreGrandeMaison(ctx, info, W, H, race, m);
     const x = 10, larg = W - 20;
     if (race === 'humain') {
       if (niv === 0) {
@@ -698,6 +751,12 @@ const SPR = (() => {
     for (let k = 0; k < 4; k++) { ctx.fillRect(x - 6 + k * ((l + 6) / 3), -172, 7, 10); ctx.strokeRect(x - 6 + k * ((l + 6) / 3), -172, 7, 10); }
     porte(ctx, W / 2 - 7, 14, 22, '#4a3420', true);
     mat(ctx, info, W / 2, -172, 26);
+    if (niv === 1) { // une baliste sur la plateforme
+      ctx.strokeStyle = '#2a1c12'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(W / 2 - 20, -178); ctx.quadraticCurveTo(W / 2, -194, W / 2 + 20, -178); ctx.stroke(); ctx.strokeStyle = '#94683c'; ctx.lineWidth = 3.6; ctx.stroke(); ctx.strokeStyle = '#e8e0d0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(W / 2 - 20, -178); ctx.lineTo(W / 2, -172); ctx.lineTo(W / 2 + 20, -178); ctx.stroke();
+    } else if (niv >= 2) { // un canon qui dépasse
+      ctx.fillStyle = '#3a3c44'; ctx.strokeStyle = '#1a1612'; ctx.lineWidth = 1.8; for (const s of [-1, 1]) { ctx.save(); ctx.translate(W / 2 + s * 14, -168); ctx.scale(s, 1); ctx.beginPath(); ctx.moveTo(-8, -5); ctx.lineTo(17, -4); ctx.lineTo(17, 4); ctx.lineTo(-8, 5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+      ctx.strokeStyle = '#6a7080'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + 2, -60); ctx.lineTo(x + l - 2, -60); ctx.moveTo(x + 3, -122); ctx.lineTo(x + l - 3, -122); ctx.stroke();
+    }
     info.lumieres.push({ x: W / 2, y: -150, r: 0.8 });
   }
 

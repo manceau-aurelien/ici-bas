@@ -51,6 +51,7 @@ function fonderVillage(race, x, y, fondateurs, roy) {
   const chef = fondateurs.filter(h => estAdulte(h)).sort((a, b) => scoreChef(b) - scoreChef(a))[0];
   v.chef = chef ? chef.id : 0;
   revendiquer(v);
+  Savoirs.initier(v, roy ? G.vils.get(roy.capitale) : null); // des colons emportent ce qu'ils savent
   if (roy) { v.roy = roy.id; }
   else {
     const r = fonderRoyaume(race, v, chef);
@@ -348,6 +349,10 @@ function majVillage(v) {
   planifierChamps(v, adultes);
   v.tMetiers -= 1;
   if (v.tMetiers <= 0) { v.tMetiers = 4; repartirMetiers(v, adultes); }
+  // ce qu'ils inventent, ce qu'ils forgent, comment ils se protègent
+  Savoirs.majVillage(v, membres, adultes);
+  Equipement.majVillage(v);
+  Defenses.majVillage(v, membres);
   // grenier vide : un village voisin partage
   if (v.res.nourriture < pop * 0.5 && G.temps > (v.tSecours || 0)) secourir(v, pop);
   // rencontres amoureuses
@@ -502,6 +507,7 @@ function abandonnerVillage(v) {
   G.vils.delete(v.id);
   G.mortsVils.push(v.nom);
   libererTerritoire(v);
+  Defenses.raser(v);
   for (const id of v.bats.slice()) { const b = G.bats.get(id); if (b) { b.vil = 0; b.abandon = true; b.pv = Math.min(b.pv, b.pvMax * 0.5); } }
   noter(`${v.nom} a été abandonné.`, { type: 'catastrophe', x: v.x, y: v.y, imp: 1 });
   const roy = G.roys.get(v.roy);
@@ -554,12 +560,12 @@ function planifier(v, membres, adultes) {
     if (!e) { if (type === 'maison') v.echecsMaison++; return false; }
     payer(v, cout);
     const b = poserBatiment(v, type, e);
-    if (['grenier', 'mine', 'forge', 'temple', 'caserne', 'port'].includes(type)) v[type] = b.id;
+    if (['grenier', 'mine', 'forge', 'temple', 'caserne', 'port', 'moulin', 'ecole', 'atelier'].includes(type)) v[type] = b.id;
     if (type === 'maison') v.echecsMaison = 0;
     return true;
   };
   const existe = t => { const b = G.bats.get(v[t]); return b && G.bats.has(b.id); };
-  const maxPop = 34 + v.niveau * 5;
+  const maxPop = 34 + v.niveau * 5 + Savoirs.age(v) * 3;
   // une maison s'il en faut
   if ((v.sansLogis > 0 || v.placesLibres < 2) && pop < maxPop + 6) { if (a('maison')) return; }
   if (pop >= 6 && !existe('grenier') && a('grenier')) return;
@@ -573,18 +579,22 @@ function planifier(v, membres, adultes) {
     for (let dy = -v.rayon - 3; dy <= v.rayon + 3; dy++) for (let dx = -v.rayon - 3; dx <= v.rayon + 3; dx++) { const i = caseDe(v.x + dx, v.y + dy); if (i >= 0 && M.type[i] >= TY.COLLINE && M.type[i] <= TY.MONT) roche++; }
     if (roche > 8 && a('mine')) return;
   }
-  if (pop >= 15 && !existe('forge') && a('forge')) return;
+  if (pop >= (v.voie === 'foyer' ? 14 : 11) && !existe('forge') && a('forge')) return;
+  if (pop >= 9 && Savoirs.sait(v, 'moulin') && !existe('moulin') && v.champs.length > 3 && a('moulin')) return;
+  if (pop >= 14 && Savoirs.sait(v, 'ecole') && !existe('ecole') && a('ecole')) return;
+  if (pop >= 14 && Savoirs.sait(v, 'vapeur') && !existe('atelier') && a('atelier')) return;
   if (pop >= 20 && !existe('temple') && a('temple')) return;
   const roy = G.roys.get(v.roy);
   const tours = v.bats.filter(id => G.bats.get(id)?.type === 'tour').length;
-  if ((pop >= 24 || (roy && roy.guerres.length && pop >= 10)) && tours < (v.niveau >= 3 ? 3 : 1) && a('tour')) return;
-  if (pop >= 28 && !existe('caserne') && a('caserne')) return;
+  if (Savoirs.sait(v, 'tours') && (pop >= 20 || v.voie === 'bouclier' || (roy && roy.guerres.length && pop >= 10)) && tours < (v.niveau >= 3 ? 3 : 1) + (v.voie === 'bouclier' ? 2 : 0) && a('tour')) return;
+  if (pop >= (v.voie === 'lame' ? 18 : 28) && !existe('caserne') && a('caserne')) return;
   if (pop >= 16 && !existe('port') && (v.echecsMaison > 2 || v.echecsColons > 0) && a('port')) return;
   // améliorer les maisons
   if (chantiers === 0) {
     const maisons = v.bats.map(id => G.bats.get(id)).filter(b => b && b.type === 'maison' && b.prog >= 1);
     const m0 = maisons.find(b => b.niv === 0);
     const m1 = maisons.find(b => b.niv === 1);
+    const m2 = Savoirs.age(v) >= 3 && maisons.find(b => b.niv === 2);
     const tente = (b) => {
       const cout = coutBatiment('maison', b.niv + 1);
       for (const k in cout) if ((v.res[k] || 0) < cout[k] * 1.6) return false;
@@ -594,6 +604,7 @@ function planifier(v, membres, adultes) {
     };
     if (m0 && v.niveau >= 1 && tente(m0)) return;
     if (m1 && v.niveau >= 2 && tente(m1)) return;
+    if (m2 && v.niveau >= 2 && tente(m2)) return;
     // une maison d'avance
     if (v.placesLibres < 4 && pop < maxPop && v.res.bois > 25) a('maison');
   }
@@ -609,7 +620,7 @@ function planifierChamps(v, adultes) {
   // une parcelle de quelques cases, près des champs existants ou du village
   const pres = v.champs.length && chance(0.75) ? choisir(v.champs) : -1;
   const ox = pres >= 0 ? caseX(pres) : v.x, oy = pres >= 0 ? caseY(pres) : v.y;
-  const ok = i => M.type[i] === TY.HERBE && M.alt[i] < 0.36 && M.hum[i] > 0.18 && !M.occ[i] && !M.bloc[i] && !M.champ[i]
+  const ok = i => M.type[i] === TY.HERBE && M.alt[i] < 0.36 && M.hum[i] > 0.18 && !M.occ[i] && !M.bloc[i] && !M.champ[i] && !M.murVil[i]
     && M.terr[i] === v.id && M.usure[i] < 0.35 && dist2(caseX(i) + 0.5, caseY(i) + 0.5, v.x, v.y) > 12
     && !(v.cimetiere && dist2(caseX(i), caseY(i), v.cimetiere.x, v.cimetiere.y) < 5) && !estDevantPorte(i);
   const depart = pres >= 0 ? chercherCase(ox, oy, 3, ok) : caseAuHasardAutour(v.x, v.y, v.rayon, ok, 40);
@@ -644,13 +655,16 @@ function repartirMetiers(v, adultes) {
   if (!n) return;
   const voulu = {};
   const pop = v.membres.size;
-  voulu.soldat = pop >= 7 ? Math.max(1, Math.round(n * (guerre ? 0.3 : 0.1) * (v.race === 'orque' ? 1.2 : 1))) : 0;
+  voulu.soldat = pop >= 7 ? Math.max(1, Math.round(n * (guerre ? (v.voie === 'foyer' ? 0.28 : 0.35) : v.voie === 'lame' ? 0.26 : v.voie === 'bouclier' ? 0.2 : 0.1) * (v.race === 'orque' ? 1.2 : 1))) : 0;
   const chantiers = v.bats.filter(id => { const b = G.bats.get(id); return b && b.prog < 1; }).length;
-  voulu.batisseur = chantiers ? Math.min(4, 1 + Math.floor(n / 8)) : (n >= 10 ? 1 : 0);
+  const mur = Defenses.aFaire(v);
+  voulu.batisseur = chantiers ? Math.min(4, 1 + Math.floor(n / 8)) : (n >= 10 || mur ? 1 : 0);
+  if (mur > 4 && n >= 6) voulu.batisseur += v.voie === 'bouclier' || guerre ? 2 : 1;
   voulu.forgeron = G.bats.get(v.forge)?.prog >= 1 ? 1 : 0;
   voulu.pretre = G.bats.get(v.temple)?.prog >= 1 ? 1 : 0;
   const mine = G.bats.get(v.mine);
-  voulu.mineur = mine ? Math.max(1, Math.round(n * (v.race === 'nain' ? 0.25 : 0.1))) : (n >= 9 && v.res.pierre < 15 ? 1 : 0);
+  voulu.mineur = mine ? Math.max(1, Math.round(n * (v.race === 'nain' ? 0.25 : 0.1))) : (n >= 7 && v.res.pierre < 15 ? 1 : 0);
+  if (mur > 4 && v.res.pierre < 12 && Savoirs.rang(v, 'mur') > 1 && n >= 8) voulu.mineur++;
   let reste = n - voulu.soldat - voulu.batisseur - voulu.forgeron - voulu.pretre - voulu.mineur;
   const famine = v.res.nourriture < pop * 1.5;
   const besoinBois = famine ? (v.res.bois < 10 ? 0.1 : 0) : v.res.bois < 20 + pop ? 0.35 : v.res.bois < 60 + pop * 2 ? 0.2 : 0.08;
@@ -669,8 +683,11 @@ function repartirMetiers(v, adultes) {
   const libres = [];
   const compte = {};
   for (const h of adultes) {
+    // une vocation choisie passe avant les besoins du village
+    const vo = Esprit.vocation(h, v);
+    if (vo) { if (h.metier !== vo) { h.metier = vo; if (vo !== 'soldat') h.ordre = null; if (h.tache && !['dormir', 'manger', 'combattre', 'fuir', 'allerVoir', 'discussion'].includes(h.tache.type)) finTache(h); } compte[vo] = (compte[vo] || 0) + 1; continue; }
     const m = h.metier;
-    if ((compte[m] || 0) < (voulu[m] || 0)) compte[m] = (compte[m] || 0) + 1;
+    if ((compte[m] || 0) < (voulu[m] || 0) && !(m === 'soldat' && Esprit.jurePaix(h))) compte[m] = (compte[m] || 0) + 1;
     else libres.push(h);
   }
   const preferer = (h, m) => {
@@ -679,11 +696,14 @@ function repartirMetiers(v, adultes) {
     if (m === 'pretre') s += aTrait(h, 'pieux') || aTrait(h, 'sage') ? 4 : 0;
     if (m === 'forgeron' || m === 'batisseur') s += aTrait(h, 'habile') ? 2 : 0;
     if (m === 'mineur') s += h.race === 'nain' ? 2 : 0;
+    if (m === 'soldat' && Esprit.jurePaix(h)) return -999;
+    const e = Esprit.lire(h); if (e && e.exp[m]) s += Math.min(2.5, e.exp[m] / 25); // on revient à ce qu'on sait faire
     return s + alea();
   };
   for (const m of Object.keys(voulu)) {
     while ((compte[m] || 0) < voulu[m] && libres.length) {
       libres.sort((a, b) => preferer(b, m) - preferer(a, m));
+      if (preferer(libres[0], m) < -500) break; // personne ne veut porter les armes
       const h = libres.shift();
       if (h.metier !== m) {
         if (h.metier !== 'aucun' && h.metier !== 'nomade') ajouterBio(h, `Est devenu${accordE(h)} ${METIERS[m][h.sexe === 'f' ? 1 : 0].toLowerCase()}.`);
@@ -731,11 +751,15 @@ function majBatiments(dt) {
     if (!r || !r.guerres.length) continue;
     b.cd = (b.cd || 0) - dt * 6;
     if (b.cd > 0) continue;
-    let cible = null, bd = 49;
-    Spatial.autour(b.x + 0.5, b.y + 1, 7, u => { if (!u.race || u.dedans) return; const ru = royDe(u); if (ru && enGuerre(r, ru)) { const d = dist2(u.x, u.y, b.x + 0.5, b.y + 1); if (d < bd) { bd = d; cible = u; } } });
+    const portee = [7, 8.5, 9.5][b.niv || 0] + (Savoirs.sait(v, 'ballon') ? 1.5 : 0);
+    // une machine de guerre d'abord, si l'on a de quoi la briser
+    if (b.niv > 0) { let e = null, m = portee; for (const x of G.engins.values()) { const o = G.roys.get(x.roy), d = dist(x.x, x.y, b.x + 0.5, b.y + 1); if (o && enGuerre(r, o) && d < m) { m = d; e = x; } } if (e) { b.cd = 3; G.projectiles.push({ sol: b.niv > 1 ? 'boulet' : 'pieu', x: b.x + 0.5, y: b.y - 1.7, x0: b.x + 0.5, y0: b.y - 1.7, tx: e.x + hasard(-0.4, 0.4), ty: e.y, engin: e.id, deg: b.niv > 1 ? 34 : 18, t: 0, d: Math.max(0.3, m / 11) }); Son.jouer(b.niv > 1 ? 'canon' : 'arc', b.x, b.y); continue; } }
+    let cible = null, bd = portee * portee;
+    Spatial.autour(b.x + 0.5, b.y + 1, portee, u => { if (!u.race || u.dedans) return; const ru = royDe(u); if (ru && enGuerre(r, ru)) { const d = dist2(u.x, u.y, b.x + 0.5, b.y + 1); if (d < bd) { bd = d; cible = u; } } });
     if (!cible) continue;
-    b.cd = 1.6;
-    G.projectiles.push({ x: b.x + 0.5, y: b.y - 1.6, x0: b.x + 0.5, y0: b.y - 1.6, cible: cible.id, deg: 7, auteur: 0, t: 0, d: Math.max(0.3, Math.sqrt(bd) / 9) });
+    b.cd = b.niv > 1 ? 2.6 : 1.6;
+    if (b.niv > 1) { G.projectiles.push({ sol: 'boulet', x: b.x + 0.5, y: b.y - 1.7, x0: b.x + 0.5, y0: b.y - 1.7, tx: cible.x + hasard(-0.3, 0.3), ty: cible.y, deg: 12, t: 0, d: Math.max(0.25, Math.sqrt(bd) / 12) }); Son.jouer('canon', b.x, b.y); Effets.ajouter('fumee', b.x + 0.5, b.y - 1.5, { n: 4 }); continue; }
+    G.projectiles.push({ x: b.x + 0.5, y: b.y - 1.6, x0: b.x + 0.5, y0: b.y - 1.6, cible: cible.id, deg: b.niv ? 12 : 7, auteur: 0, t: 0, d: Math.max(0.3, Math.sqrt(bd) / 9) });
     Son.jouer('arc', b.x, b.y);
   }
 }

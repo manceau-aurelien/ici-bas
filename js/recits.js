@@ -18,7 +18,7 @@ const Recits = (() => {
     // le sommeil
     if ((h.dedans && t === 'dormir' && (hj > 0.92 || hj < h.reveil)) || h.anim === 'dort') {
       const r = a.reve;
-      p(5, `(rêve) ${enfant ? 'Je suis en train ' + de_(a.reveE.replace(/^ne plus jamais dormir$/, 'courir. Je ne dormirai plus jamais')) + '.' : r && !r.etat ? { sommet: 'Je monte. L\'air devient bleu. Je monte encore.', bout: 'La mer s\'ouvre comme une porte.', famille: 'Une table si longue que je ne vois pas le bout.', amour: 'Quelqu\'un me tient la main. Je ne vois pas son visage.', chef: 'Ils se taisent tous. Je n\'ai rien à dire.', ami: 'On marche à deux. On ne dit rien. C\'est bien.', maison: 'Une maison avec cent fenêtres. Et quelqu\'un à chacune.', legende: 'On crie mon nom. J\'ai oublié mon épée.', musique: 'Je joue. Les arbres battent la mesure.', animal: 'Un loup pose sa tête sur mes genoux.', ciel: 'Le ciel se penche. Il va parler. Il…', petits: 'Une toute petite main dans la mienne.', foret: 'Des arbres, partout. Ils connaissent mon nom.', etoiles: 'Mille huit cent douze. Mille huit cent treize…', paix: 'Tout le monde a posé son épée. On ne sait plus à qui elles sont.', venger: `${r.nom || 'Quelqu\'un'} me dit de laisser tomber.` }[r.type] : 'Je vole. Personne ne s\'étonne.'}`);
+      p(5, `(rêve) ${enfant ? 'Je suis en train ' + de_(a.reveE.replace(/^ne plus jamais dormir$/, 'courir. Je ne dormirai plus jamais')) + '.' : r && !r.etat ? { sommet: 'Je monte. L\'air devient bleu. Je monte encore.', bout: 'La mer s\'ouvre comme une porte.', famille: 'Une table si longue que je ne vois pas le bout.', amour: 'Quelqu\'un me tient la main. Je ne vois pas son visage.', chef: 'Ils se taisent tous. Je n\'ai rien à dire.', ami: 'On marche à deux. On ne dit rien. C\'est bien.', maison: 'Une maison avec cent fenêtres. Et quelqu\'un à chacune.', legende: 'On crie mon nom. J\'ai oublié mon épée.', musique: 'Je joue. Les arbres battent la mesure.', animal: 'Un loup pose sa tête sur mes genoux.', ciel: 'Le ciel se penche. Il va parler. Il…', petits: 'Une toute petite main dans la mienne.', foret: 'Des arbres, partout. Ils connaissent mon nom.', etoiles: 'Mille huit cent douze. Mille huit cent treize…', paix: 'Tout le monde a posé son épée. On ne sait plus à qui elles sont.', inventer: 'Ça tourne tout seul. Je ne sais pas ce que c\'est, mais ça tourne.', venger: `${r.nom || 'Quelqu\'un'} me dit de laisser tomber.` }[r.type] : 'Je vole. Personne ne s\'étonne.'}`);
       p(2, '(rêve) Une poule immense me demande l\'heure.', '(rêve) Je suis au village, mais ce n\'est pas le village.', '(rêve) Je cours et la terre recule.');
       if (mort) p(4, `(rêve) ${mort.prenom} est là. On dirait que c'est normal.`);
       if (a.crainte > 40) p(4, '(cauchemar) Le ciel s\'ouvre et une main descend.');
@@ -57,6 +57,8 @@ const Recits = (() => {
     // les circonstances
     if (G.meteo.pluie > 0.4) p(2.4, s === 3 ? 'La neige ne fait pas de bruit. On dirait qu\'elle s\'excuse.' : 'Une goutte dans le cou. Toujours dans le cou.', s === 3 ? 'J\'ai de la neige dans les bottes.' : 'J\'aime l\'odeur, juste après.');
     if (v && v.fete > 0) p(5, 'Je danse mal. Tant pis.', 'Qu\'on ne me dise jamais que cette nuit n\'a pas existé.');
+    if (h.metier === 'soldat' && h.eq && h.eq.arme && h.eq.arme.nom) p(2, `« ${h.eq.arme.nom} » me tire le bras. On dirait qu'elle veut y aller.`, `« ${h.eq.arme.nom} » a eu d'autres mains avant la mienne. Peut-être.`);
+    if (v && v.savoirs && v.recherche && (h.traits.includes('curieux') || h.traits.includes('habile'))) p(2, `Il doit y avoir un moyen, pour ${Savoirs.nomMin(v.recherche.id, v.race)}. Il y a toujours un moyen.`, 'Et si on le mettait à l\'envers ? Non. Si ! Non.');
     if (h.traits.includes('grincheux')) p(1.8, 'Trop de bruit.', 'Tout le monde est de bonne humeur. C\'est suspect.', 'C\'était mieux hier. Et hier, c\'était déjà nul.');
     if (h.traits.includes('gourmand')) p(1.4, 'Il reste de la tarte ? Il reste sûrement de la tarte.');
     if (h.traits.includes('reveur')) p(1.4, 'Ce nuage ressemble à quelqu\'un que je ne connais pas encore.', 'Et si on était le rêve d\'une poule ?');
@@ -77,9 +79,12 @@ const Recits = (() => {
       repos: ['Encore un instant.', 'On est bien, là.'], assaut: ['Marcher. Ne pas penser. Marcher.', 'Et si celui d\'en face avait des enfants ?'], migrer: ['Là-bas, ce sera chez nous.'], suivre: ['On arrive bientôt ?'],
       reveSommet: ['Encore un pas. Encore un. Le ciel est tout près.'], reveBout: ['Je n\'ai jamais été aussi loin de chez moi.'], etoiles: [`${1000 + (h.id * 7) % 800}… ${1001 + (h.id * 7) % 800}… Zut.`], musique: ['Le doigt là. Souffler doucement.'],
       veillee: ['J\'ai déjà entendu cette histoire. J\'espère qu\'elle finira pareil.'], noce: ['Je ne pleure pas. C\'est la fumée.'], adieu: ['Il faudrait dire quelque chose. Mais quoi ?'], pleurer: ['Tu me manques.'], explorer: ['Personne n\'est jamais venu ici. Peut-être.'],
-      apprivoiser: ['Doucement. Je ne te veux pas de mal.'], neige: ['Vise la tête !'], bonhomme: ['Il lui faut un nez.']
+      apprivoiser: ['Doucement. Je ne te veux pas de mal.'], muraille: ['Une pierre. Une autre pierre. Un mur, c\'est de l\'obstination.', 'Dedans. Dehors. Je suis de quel côté, moi ?', 'Il faudra que ça tienne.'],
+      briser: ['Encore un coup. Encore un.', 'Derrière cette porte, quelqu\'un a peur. Comme moi.'], pousser: ['Pousse. Pousse. Ne pense pas à ce que c\'est.', 'Ça grince. Ils vont nous entendre.'], recuperer: ['Pourvu que ce soit à ma taille.'], invention: ['Je n\'ai rien compris. J\'applaudis.', 'Et si ça explose ?'], neige: ['Vise la tête !'], bonhomme: ['Il lui faut un nez.']
+      , allerVoir: ['Qu\'est-ce que je vais dire, déjà ? Ah oui.', 'Ne pas oublier un mot. Pas un seul.'], veiller: ['Je ne fais rien. Je suis là. C\'est déjà quelque chose.'], soignerQui: ['Pas toi. S\'il te plaît, pas toi.'], enseigner: ['Il faudrait que mes mains sachent parler.'], voyageVers: ['Ne pas se retourner. Bon. Une fois.'], seForger: ['Encore. Encore une fois.'], voirLieu: ['Et si c\'était vrai ?'], assemblee: ['Pourvu que ça ne dure pas.', 'Tout le monde est là ? Tout le monde est là.']
     }[t];
     if (T) p(5, ...T);
+    for (const [w, txt] of Esprit.pensees(h)) p(w, txt); // ses soucis, ses résolutions, ce qu'on lui a dit
     p(0.6, 'Qu\'est-ce que je voulais faire, déjà ?', hj < 0.4 ? 'Une journée toute neuve.' : 'La journée file.', 'Et si on nous regardait ?', ['Ça sent le vert.', 'Quelle chaleur.', 'Les feuilles font un bruit de papier.', 'Vivement le feu.'][s]);
     return choisirPondere(S);
   }
@@ -172,7 +177,7 @@ const Recits = (() => {
     const leg = G.vie.nouvelles.filter(n => h.ame.sait[n.id] !== undefined && annee() - n.an >= 1);
     if (leg.length) { const n = choisir(leg); S.push([{ titre: `${h.prenom} raconte une histoire qui a grandi en route`, l: ['Vous connaissez la vraie histoire ? Non, la VRAIE.', n.v[2], 'Non, attendez. Mieux que ça.', n.v[3]], nouvelle: n }, 4]); }
     const mort = [...v ? v.membres : []].length && [...G.morts.values()].slice(-60).filter(m => m.vilNom === (v && v.nom) && m.ame && m.ame.faits && (m.ame.faits.length || m.titre));
-    if (mort && mort.length) { const m = choisir(mort); S.push([{ titre: `${h.prenom} fait revivre ${m.prenom}`, l: [`Vous n'avez pas connu ${m.prenom} ${m.nom}. Dommage.`, `${Il(m)} ${passe(MANIES[m.ame.manie].il)}. Tout le temps.`, m.ame.faits.length ? `On riait de ${lui(m)}. Et puis un jour, ${m.sexe === 'f' ? 'elle' : 'il'} a réussi : ${REVES[m.ame.faits[0]].il.replace('{cible}', 'les siens')}.` : `On l'appelait « ${m.titre} ».`, 'Tant qu\'on en parle, c\'est encore un peu là.'] }, 4]); }
+    if (mort && mort.length) { const m = choisir(mort); S.push([{ titre: `${h.prenom} fait revivre ${m.prenom}`, l: [`Vous n'avez pas connu ${m.prenom} ${m.nom}. Dommage.`, `${Il(m)} ${passe(MANIES[m.ame.manie].il)}. Tout le temps.`, m.ame.faits.length ? `On riait ${de_(lui(m))}. Et puis un jour, ${m.sexe === 'f' ? 'elle' : 'il'} a réussi : ${REVES[m.ame.faits[0]].il.replace('{cible}', 'les siens')}.` : `On l'appelait « ${m.titre} ».`, 'Tant qu\'on en parle, c\'est encore un peu là.'] }, 4]); }
     S.push([{ titre: `${h.prenom} raconte une légende des ${RACES[h.race].nom.toLowerCase()}`, l: varie('leg' + h.race, LEGENDES[h.race]) }, S.length ? 3 : 1]);
     return choisirPondere(S);
   }
@@ -205,6 +210,7 @@ const Recits = (() => {
       bagarre: () => [`${p} et ${q} se sont battus.`, `${p} y a laissé deux dents.`, `${q} a perdu une oreille. On la cherche encore.`, `Quand ${p} a frappé ${q}, un arbre est tombé, et l'arbre a demandé pardon.`],
       noces: () => [`${p} et ${q} se sont mariés.`, `Au mariage ${Dp}, on a dansé trois jours.`, `Au mariage ${Dp}, le pain était plus haut que la maison.`, `La lune est venue au mariage ${Dp}. Elle a repris de la soupe.`],
       loup: () => [`Un loup a emporté ${p}.`, 'Le loup avait les yeux rouges.', `Le loup portait le manteau ${Dp}.`, 'Le loup frappe aux portes, le soir, et demande poliment du sel.'],
+      idee: () => [`${p} a trouvé ${x.nom}.`, `${p} a trouvé ${x.nom} en dormant.`, `C'est une poule qui a soufflé l'idée à ${p}.`, `${p} a trouvé ${x.nom}, mais ne sait plus où ${ilElle(h)} l'a ${/^(la|les) /.test(x.nom) ? 'mise' : 'mis'}.`],
       guerre: () => [`C'est la guerre contre ${leR(x)}.`, 'Ils sont mille, en face.', 'Ils sont dix mille, et ils mangent des clous.', 'Leur chef est grand comme trois maisons. Il dort debout, dans la mer.']
     }[type]();
     return V;
@@ -240,7 +246,7 @@ const Recits = (() => {
   // ---------- le récit d'une vie ----------
   const ACQUIS = { sommet: 'a vu le monde depuis le plus haut sommet', bout: 'a marché jusqu\'au bout du monde', famille: 'a fondé une grande famille', amour: 'a connu le grand amour', chef: 'a mené les siens',
     ami: 'a eu un véritable ami', maison: 'a bâti une maison de ses mains', legende: 'est devenu{e} une légende', musique: 'a joué devant tout le village', animal: 'a apprivoisé une bête sauvage', ciel: 'a reçu une réponse du ciel',
-    petits: 'a tenu un petit-enfant dans ses bras', foret: 'a planté une petite forêt', etoiles: 'a fini de compter les étoiles', paix: 'a vu la fin de la guerre', venger: 'a vengé les siens' };
+    petits: 'a tenu un petit-enfant dans ses bras', foret: 'a planté une petite forêt', etoiles: 'a fini de compter les étoiles', inventer: 'a inventé une chose que personne n\'avait vue', paix: 'a vu la fin de la guerre', venger: 'a vengé les siens' };
   const acquis = (m, type) => ACQUIS[type].replace('{e}', E(m));
   function epitaphe(m) {
     const t = m.ame;

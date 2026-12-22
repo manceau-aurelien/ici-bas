@@ -389,6 +389,6 @@ const Vie = (() => {
     else if (u) legende(`${u.prenom} ${u.act || 'regarde autour de soi'}.`, `${nomComplet(u)}, ${ans(Math.floor(age(u)))}${u.ame ? ` · ${MANIES[u.ame.manie].il}` : ''}`);
   }
 
-  return { brancher, vitesse, maj, dessinerBulles, dessinerInterieurs, bonhomme, cerfsVolants, dessinerRayons, voixDuCiel, dessinerVoix, parle: id => bulles.some(b => b.id === id), flaner, majFlanerie, flane, reg, bulles, parler, ouvertes, placesDedans,
+  return { contexte(c) { ctx = c; }, brancher, vitesse, maj, dessinerBulles, dessinerInterieurs, bonhomme, cerfsVolants, dessinerRayons, voixDuCiel, dessinerVoix, parle: id => bulles.some(b => b.id === id), flaner, majFlanerie, flane, reg, bulles, parler, ouvertes, placesDedans,
     vider() { bulles.length = 0; ouvertes.clear(); placesDedans.clear(); rayons.length = 0; voix.length = 0; theatre = null; Moments.length = 0; flane.vus.length = 0; } };
 })();

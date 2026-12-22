@@ -139,11 +139,13 @@ function majRoyaume(r) {
     for (const o of G.roys.values()) {
       if (o === r || enGuerre(r, o) || r.alliances.includes(o.id)) continue;
       const op = r.relations[o.id];
-      if (op === undefined || op > -50) continue;
+      const lame = (G.vils.get(r.capitale) || {}).voie === 'lame'; // qui aiguise ses lames cherche plus vite querelle
+      if (op === undefined || op > (lame ? -34 : -50)) continue;
       if (!voisins(r, o)) continue;
       const po = populationRoyaume(o);
       if (pop < po * 0.7) continue;
       if (r.paix && r.paix[o.id] && G.temps - r.paix[o.id] < AN * 3) continue;
+      if (!osent(r, o, lame)) continue; // des murs et de bonnes armes font réfléchir
       declarerGuerre(r, o);
       break;
     }
@@ -180,6 +182,15 @@ function majRoyaume(r) {
       if ((loin > 34 || humeur < 40) && v.membres.size >= 10 && chance(0.4)) { independance(v, r, chef); break; }
     }
   }
+}
+
+// Attaque-t-on ? On compte les bras, le fer, et les murs d'en face
+function osent(r, o, lame) {
+  const f = x => villagesDe(x).reduce((s, v) => s + Equipement.puissance(v), 0);
+  let eux = f(o) + 1; const nous = f(r) + 1;
+  const machine = villagesDe(r).some(v => ['belier', 'catapulte', 'canon'].some(t => Savoirs.sait(v, t)));
+  for (const v of villagesDe(o)) if (Defenses.complete(v)) eux += Savoirs.rang(v, 'mur') * (machine ? 0.8 : 2.4);
+  return nous > eux * (lame ? 0.6 : 0.8) || chance(lame ? 0.5 : 0.35);
 }
 
 const pacifiste = r => r.race === 'sylvain' || r.race === 'nain';
@@ -225,6 +236,7 @@ function ordonnerAssaut(r, o) {
     h.ordre = { vil: cible.id };
     if (!h.tache || ['flaner', 'entrainer', 'patrouiller', 'repos'].includes(h.tache.type)) { finTache(h); h.tache = { type: 'assaut', t: 0 }; }
   }
+  if (r.cibleGuerre !== cible.id) { cible.attaques = (cible.attaques || 0) + 1; cible.voieT = 0; }
   r.cibleGuerre = cible.id;
 }
 
@@ -260,6 +272,9 @@ function capturer(v, vainqueur) {
     for (const k in v.res) v.res[k] = Math.floor(v.res[k] * 0.4);
   }
   v.roy = vainqueur.id;
+  Savoirs.butin(v, vainqueur);
+  Savoirs.friser(v, '⚔️', `Conquis par ${leR(vainqueur)}.`, 1); v.attaques = (v.attaques || 0) + 1;
+  for (const w of villagesDe(vainqueur)) if (w !== v && dist2(w.x, w.y, v.x, v.y) < 2500) w.victoires = (w.victoires || 0) + 1;
   if (ancien) { ancien.pertes[vainqueur.id] = (ancien.pertes[vainqueur.id] || 0) + 10; if (ancien.capitale === v.id) ancien.capitale = 0; }
   for (const id of v.membres) { const h = G.habs.get(id); if (h) { h.humeur = Math.max(0, h.humeur - 25); if (h.metier === 'soldat') h.metier = 'bucheron'; } }
   for (const h of G.habs.values()) if (h.ordre && h.ordre.vil === v.id) { h.ordre = null; if (h.tache && h.tache.type === 'assaut') finTache(h); }
