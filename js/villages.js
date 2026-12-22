@@ -67,6 +67,7 @@ function fonderVillage(race, x, y, fondateurs, roy) {
 
 function scoreChef(h) {
   let s = age(h) * 0.5 + (h.heros ? 50 : 0);
+  if (h.gloire) s += Math.min(26, h.gloire.p * 0.24); // on suit volontiers un champion
   if (aTrait(h, 'sage')) s += 20;
   if (aTrait(h, 'ambitieux')) s += 15;
   if (aTrait(h, 'courageux')) s += 5;
@@ -207,11 +208,11 @@ function envoyerColons(v) {
   // un jeune couple, ses enfants, et un ou deux célibataires
   const couples = membres.filter(h => h.conjoint && h.sexe === 'f' && estAdulte(h) && !estVieux(h) && h.id !== v.chef && G.habs.get(h.conjoint) && G.habs.get(h.conjoint).vil === v.id && G.habs.get(h.conjoint).id !== v.chef)
     .sort((a, b) => age(a) - age(b));
-  if (!couples.length) return false;
+  if (!couples.length || Arenes.actifs.some(c => c.vil === v.id)) return false; // personne ne part un soir de duel
   const f = couples[0], m = G.habs.get(f.conjoint);
   const groupe = [f, m];
   for (const id of f.enfants) { const e = G.habs.get(id); if (e && estEnfant(e) && e.vil === v.id) groupe.push(e); }
-  const celibs = membres.filter(h => !h.conjoint && estAdulte(h) && !estVieux(h) && h.id !== v.chef && !groupe.includes(h) && h.metier !== 'soldat');
+  const celibs = membres.filter(h => !h.conjoint && estAdulte(h) && !estVieux(h) && h.id !== v.chef && !groupe.includes(h) && h.metier !== 'soldat' && !h.visite);
   melanger(celibs);
   for (const h of celibs.slice(0, hasardEntier(1, 3))) groupe.push(h);
   if (groupe.length < 3) return false;
@@ -375,6 +376,7 @@ function majVillage(v) {
   // ce qu'ils inventent, ce qu'ils forgent, comment ils se protègent
   Zombies.veiller(v, membres);
   Captifs.majVillage(v, membres);
+  Arenes.majVillage(v, membres);
   Savoirs.majVillage(v, membres, adultes);
   Equipement.majVillage(v);
   Defenses.majVillage(v, membres);
@@ -576,7 +578,7 @@ function loger(v, membres) {
 
 function planifier(v, membres, adultes) {
   const pop = membres.length;
-  const chantiers = v.bats.filter(id => { const b = G.bats.get(id); return b && b.prog < 1; }).length;
+  const chantiers = v.bats.filter(id => { const b = G.bats.get(id); return b && b.prog < 1 && b.type !== 'arene'; }).length; // le chantier de l'arène ne prend la place d'aucun autre
   if (chantiers >= 1 + Math.floor(pop / 14)) return;
   const a = (type, niv) => {
     const cout = coutBatiment(type, niv || 0);
@@ -585,7 +587,7 @@ function planifier(v, membres, adultes) {
     if (!e) { if (type === 'maison') v.echecsMaison++; return false; }
     payer(v, cout);
     const b = poserBatiment(v, type, e);
-    if (['grenier', 'mine', 'forge', 'temple', 'caserne', 'port', 'moulin', 'ecole', 'atelier', 'geole'].includes(type)) v[type] = b.id;
+    if (['grenier', 'mine', 'forge', 'temple', 'caserne', 'port', 'moulin', 'ecole', 'atelier', 'geole', 'arene'].includes(type)) v[type] = b.id;
     if (type === 'maison') v.echecsMaison = 0;
     return true;
   };
@@ -619,6 +621,9 @@ function planifier(v, membres, adultes) {
   const tours = v.bats.filter(id => G.bats.get(id)?.type === 'tour').length;
   if (Savoirs.sait(v, 'tours') && (pop >= 20 || v.voie === 'bouclier' || (roy && roy.guerres.length && pop >= 10)) && tours < (v.niveau >= 3 ? 3 : 1) + (v.voie === 'bouclier' ? 2 : 0) && a('tour')) return;
   if (pop >= (v.voie === 'lame' ? 18 : 28) && !existe('caserne') && a('caserne')) return;
+  // une arène, quand on sait fondre le fer et qu'on est assez nombreux pour remplir les gradins
+  if (Savoirs.sait(v, 'jeux') && pop >= { orque: 10, humain: 12, nain: 11, sylvain: 14 }[v.race] && !v.menace && !v.sansLogis && v.res.bois >= 56 && !existe('arene') && a('arene')) { // du bois en trop, et un toit pour chacun d'abord
+     noter(`${v.nom} trace un grand cercle dans la terre : ce sera ${{ humain: 'une arène', orque: 'une fosse de combat', nain: 'un cercle de pierre', sylvain: 'une clairière des joutes' }[v.race]}.`, { type: 'arene', x: v.x, y: v.y }); return; }
   if (pop >= 16 && !existe('port') && (v.echecsMaison > 2 || v.echecsColons > 0) && a('port')) return;
   // améliorer les maisons
   if (chantiers === 0) {
@@ -679,6 +684,8 @@ function estDevantPorte(i) {
   return false;
 }
 
+// changer de métier n'interrompt ni un repas, ni un combat, ni un duel dans l'arène
+const OCCUPES = new Set(['dormir', 'manger', 'combattre', 'fuir', 'areneCombat', 'areneGradin', 'visiteArene', 'rentrerVisite', 'escorter', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau']);
 function repartirMetiers(v, adultes) {
   const roy = G.roys.get(v.roy);
   const guerre = (roy && roy.guerres.length > 0) || v.menace > 0;
@@ -717,7 +724,7 @@ function repartirMetiers(v, adultes) {
   for (const h of adultes) {
     // une vocation choisie passe avant les besoins du village
     const vo = Esprit.vocation(h, v);
-    if (vo) { if (h.metier !== vo) { h.metier = vo; if (vo !== 'soldat') h.ordre = null; if (h.tache && !['dormir', 'manger', 'combattre', 'fuir', 'allerVoir', 'discussion'].includes(h.tache.type)) finTache(h); } compte[vo] = (compte[vo] || 0) + 1; continue; }
+    if (vo) { if (h.metier !== vo) { h.metier = vo; if (vo !== 'soldat') h.ordre = null; if (h.tache && !['allerVoir', 'discussion'].includes(h.tache.type) && !OCCUPES.has(h.tache.type)) finTache(h); } compte[vo] = (compte[vo] || 0) + 1; continue; }
     const m = h.metier;
     if ((compte[m] || 0) < (voulu[m] || 0) && !(m === 'soldat' && Esprit.jurePaix(h))) compte[m] = (compte[m] || 0) + 1;
     else libres.push(h);
@@ -741,7 +748,7 @@ function repartirMetiers(v, adultes) {
       if (h.metier !== m) {
         if (h.metier !== 'aucun' && h.metier !== 'nomade') ajouterBio(h, `Est devenu${accordE(h)} ${METIERS[m][h.sexe === 'f' ? 1 : 0].toLowerCase()}.`);
         h.metier = m;
-        if (h.tache && !['dormir', 'manger', 'combattre', 'fuir'].includes(h.tache.type)) finTache(h);
+        if (h.tache && !OCCUPES.has(h.tache.type)) finTache(h);
       }
       compte[m] = (compte[m] || 0) + 1;
     }
@@ -761,6 +768,7 @@ function batimentTermine(b, h) {
   if (h && b.type === 'maison') Ame.accomplir(h, 'maison', { je: `J'ai posé la dernière pierre. Je suis resté${accordE(h)} devant jusqu'à la nuit.` });
   if (h) ajouterBio(h, `A bâti ${etait ? 'l\'agrandissement d\'' : ''}${b.type === 'maison' ? 'une ' : 'le bâtiment : '}${nomBatiment(b).toLowerCase()} à ${v.nom}.`);
   if (['temple', 'forge', 'caserne', 'port', 'mine'].includes(b.type)) noter(`${v.nom} a désormais : ${nomBatiment(b).toLowerCase()}.`, { type: 'divers', x: b.x + 1, y: b.y + 1 });
+  if (b.type === 'arene' && !etait) { b.dernier = G.temps - JOUR; noter(`${premiereMaj(nomBatiment(b))} ${de_(v.nom)} : le sable est posé, les gradins attendent. Qui entre en premier ?`, { type: 'arene', x: b.x + 2.5, y: b.y + 2, imp: 1 }); Savoirs.friser(v, '🏟️', `${nomBatiment(b)} : les gradins sont prêts.`, 1); aVoir(b.x + 2.5, b.y + 2, h ? [h.id] : [], `${v.nom} a son arène.`, 6); }
   if (b.type === 'centre' && b.niv >= 4) noter(`${nomBatiment(b)} ${de_(v.nom)} est achevé${b.race === 'nain' ? 'e' : ''} !`, { type: 'divers', x: b.x + 1, y: b.y + 1, imp: 1 });
   if (b.type === 'maison' && !etait && (b.race !== 'sylvain') && chance(0.45)) {
     for (let k = 0; k < hasardEntier(1, 2); k++) { const p = creerAnimal('poule', b.x + b.w / 2 + hasard(-0.5, 0.5), b.y + b.h + 0.5); p.maison = b.id; p.naissance = G.temps - AN; }

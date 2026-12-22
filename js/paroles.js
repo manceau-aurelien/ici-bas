@@ -487,6 +487,14 @@ const Paroles = (() => {
       if (u === a) return conv('invention', '💡', `${h.prenom} interroge ${a.prenom} sur son invention`, varie('inv2', [[`Comment ça t'est venu, ${n} ?`, '[hausse]Je cherchais ma chaussure.', '[/emerveille]Cherche plus souvent.'], ['[/emerveille]Et maintenant, tu vas inventer quoi ?', '[rire]Une sieste.'], [`Avant toi, on faisait comment ?`, 'Mal. Mais on ne le savait pas.']]));
       return conv('invention', '💡', `parlent ${Savoirs.deNom(s, v.race)}`, varie('inv3', [[`Tu as vu ${n} ?`, 'Vu, oui. Compris, non.'], [`${maj(p)} a encore trouvé quelque chose.`, '[/peur]C\'est dangereux ?', `C'est ${n}.`, estVieux(a) ? '[bras]De mon temps, on s\'en passait.' : '[/joie]Il faut que je voie ça.'], ['Tout change si vite.', '[oui]Hier encore, on tapait sur des cailloux.', '[rire]Tu tapes encore sur des cailloux.'], [`${maj(n)}, tu crois que ça durera ?`, '[hausse]On a dit pareil du feu.'], aTrait(a, 'grincheux') ? [`Avec ${n}, on va gagner du temps.`, '[bras]Pour faire quoi ?', '…'] : null]));
     },
+    arene(h, a) {
+      const v = villageDe(h), b = v && Arenes.de(v); if (!b) return null; const ch = b.champion && G.habs.get(b.champion.id), der = (b.palmares || [])[(b.palmares || []).length - 1], moi = ch === h, toi = ch === a;
+      return conv('arene', '🏟️', 'parlent de l\'arène', varie('are', [
+        si(moi, [`Alors, ${G_(h, 'champion', 'championne')}, ça fait quoi ?`.replace(/^Alors/, '…Alors'), '[/fierte]Ça fait mal partout. Mais dans le bon sens.']), si(toi, [`Tu me signes ma cuillère ?`, '[rire]Encore ?', '[/honte]C\'est pour ma mère.']),
+        si(ch && !moi && !toi, [`Personne ne battra ${ch ? ch.prenom : ''}.`, '[/fierte]Moi, je pourrais.', '[rire]Toi, tu as perdu contre une chaise.']), si(der && !der.mort, [`Tu as vu ${der ? der.g.split(' ')[0] : ''} et ${der ? der.p.split(' ')[0] : ''} ?`, '[/emerveille]J\'ai crié si fort que j\'ai perdu une dent.', 'Laquelle ?', '[rire]Celle ' + 'd\'à côté.']), si(der && der.mort, [`[/tristesse]Je n'irai plus à l'arène.`, `À cause de ${der ? der.p.split(' ')[0] : ''} ?`, '[tete]Oui. Il regardait les gradins. Il me regardait, moi.'.replace(/Il /g, der && G.morts.get(der.pi) && G.morts.get(der.pi).sexe === 'f' ? 'Elle ' : 'Il ')]),
+        ['Je parie deux pains.', 'Sur qui ?', '[/joie]Sur celui qui gagne.'], ['Pousse-toi, au prochain combat. Je ne voyais que ta nuque.', '[/fierte]Elle est belle, ma nuque.', '[bras]Deux heures de nuque.']
+      ]));
+    },
     peuple(h, a) { // ce qui ne se dit que chez eux
       if (h.race !== a.race) return null; const o = Peuples.DITS[h.race]; return o ? conv('peuple', CULTURES[h.race].ic, `${h.prenom} et ${a.prenom} parlent comme des ${RACES[h.race].nom}`, varie('peu' + h.race, o)) : null;
     },
@@ -683,7 +691,7 @@ const Paroles = (() => {
         const vv = villageDe(h);
         if (vv && vv.dernierSavoir && G.temps - vv.dernierSavoir.t < AN * 2.5) p('invention', 5); if (h.metier === 'soldat') p('armes', 3.5); if (vv && vv.menaceLoin) p('morts', vv.menace ? 14 : 6); if (Combat.rang(h) >= 3 && Combat.rang(a) < 2) p('lecon', vv && vv.menaceLoin ? 9 : 3); if (vv && vv.enceinte) p('murs', vv.enceinte.finie ? 1.2 : 3);
         if (h.ame.esprit && h.ame.esprit.souci && s > 4) p('conseil', aTrait(a, 'sage') || estVieux(a) ? 24 : 15);
-        p('peuple', 2.6); p('absent', 14); if (vv && vv.nbCaptifs) p('captifs', 4); if (vv && vv.joug) p('joug', 5);
+        p('peuple', 2.6); p('absent', 14); if (vv && Arenes.de(vv)) p('arene', 4); if (vv && vv.nbCaptifs) p('captifs', 4); if (vv && vv.joug) p('joug', 5);
         p('ciel', 0.9 + h.ame.foi * 0.02 + (h.ame.voix ? 3 : 0) + G.vie.ciel.recent * 3); p('guerre', 5); p('faim', 7); p('bebe', 4); p('chef', 6);
         if (estVieux(h)) p('vieux', 7);
       }

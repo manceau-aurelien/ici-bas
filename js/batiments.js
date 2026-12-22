@@ -31,6 +31,7 @@ const DEF_BAT = {
   ecole: { w: 2, h: 2, pv: 80, cout: { bois: 20, pierre: 16 }, nom: 'École' },
   atelier: { w: 2, h: 2, pv: 120, cout: { bois: 14, pierre: 24, fer: 8 }, nom: 'Atelier à vapeur' },
   geole: { w: 2, h: 1, pv: 90, cout: { bois: 9 }, noms: { humain: 'Geôle', sylvain: 'Enclos de repos', nain: 'Cellule de pierre', orque: 'Cage' } },
+  arene: { w: 5, h: 4, pv: 280, cout: { bois: 38, pierre: 12 }, noms: { humain: 'Arène', sylvain: 'Clairière des joutes', nain: 'Cercle de pierre', orque: 'Fosse de combat' } },
   caserne: { w: 2, h: 2, pv: 110, cout: { bois: 26, pierre: 18 }, nom: 'Caserne' },
   port: { w: 2, h: 2, pv: 80, cout: { bois: 34 }, nom: 'Chantier naval' }
 };
@@ -53,7 +54,7 @@ function creerBatiment(type, v, x, y, niv = 0, fini = false) {
     prog: fini ? 1 : 0, pv: d.pv * (1 + niv * 0.4), pvMax: d.pv * (1 + niv * 0.4), habitants: [], enFeu: 0,
     cree: G.temps, porteX: x + Math.floor(d.w / 2), porteY: y + d.h, amelio: false
   };
-  const bloque = type !== 'ponton';
+  const bloque = type !== 'ponton' && type !== 'arene'; // on marche sur le sable de l'arène
   for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) {
     const i = idx(xx, yy);
     const o = objetSur(i);
@@ -127,15 +128,16 @@ function emplacementValide(type, x, y, v) {
 
 function trouverEmplacement(v, type, rayonMax) {
   const d = DEF_BAT[type];
-  rayonMax = rayonMax || v.rayon + 1;
+  rayonMax = rayonMax || v.rayon + (type === 'arene' ? 6 : 1);
   if (type === 'ponton' || type === 'port') return trouverEmplacementRivage(v, type, rayonMax);
   let meilleur = null, best = -Infinity;
-  const essais = 90;
+  const essais = type === 'arene' ? 260 : 90, ileV = M.ile[caseDe(v.x, v.y)];
   for (let k = 0; k < essais; k++) {
     const a = alea() * Math.PI * 2;
     const r = 2.2 + Math.pow(alea(), 0.8) * rayonMax;
     const x = Math.round(v.x + Math.cos(a) * r - d.w / 2), y = Math.round(v.y + Math.sin(a) * r * 0.85 - d.h / 2);
     if (!emplacementValide(type, x, y, v)) continue;
+    if (type === 'arene' && M.ile[idx(x + 2, y + d.h)] !== ileV) continue;
     let s = -dist(x + d.w / 2, y + d.h / 2, v.x, v.y);
     if (type === 'mine') { // près des rochers
       let roches = 0;

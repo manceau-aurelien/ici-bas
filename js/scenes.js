@@ -13,11 +13,11 @@ const Scenes = (() => {
   const actives = [];
   let compteur = 0;
 
-  const libre = u => !!u && !u.mort && !u.captif && !u.escorte && !u.retour && !u.dedans && !u.dansBateau && !u.tenu && !estBebe(u) && !u.groupe && !u.ordre && !u.garde && !u.porte && u.faim < 0.75 && (!u.tache || LIBRES.has(u.tache.type));
+  const libre = u => !!u && !u.mort && !u.captif && !u.escorte && !u.retour && !u.visite && !u.dedans && !u.dansBateau && !u.tenu && !estBebe(u) && !u.groupe && !u.ordre && !u.garde && !u.porte && u.faim < 0.75 && (!u.tache || LIBRES.has(u.tache.type));
   // au travail, on ne se laisse pas déranger trop souvent (sinon les greniers se vident)
   const AU_TRAVAIL = new Set(['couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'construire', 'patrouiller', 'entrainer', 'sexercer', 'prier']);
   // pour ses propres noces, on lâche tout, même le panier
-  const convocable = u => !!u && !u.mort && !u.captif && !u.dedans && !u.dansBateau && !u.tenu && !u.groupe && !u.ordre && !(u.tache && ['combattre', 'fuir', 'nager', 'eteindre', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau', 'invention', 'ecouteCiel', 'assemblee'].includes(u.tache.type));
+  const convocable = u => !!u && !u.mort && !u.captif && !u.dedans && !u.dansBateau && !u.tenu && !u.groupe && !u.ordre && !(u.tache && ['combattre', 'fuir', 'nager', 'eteindre', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau', 'invention', 'ecouteCiel', 'assemblee', 'areneCombat', 'areneGradin', 'visiteArene', 'rentrerVisite'].includes(u.tache.type));
   const oisif = u => !u.tache || !AU_TRAVAIL.has(u.tache.type);
   const derangeable = u => { const d = G.temps - (u._derange || -99); return oisif(u) ? d > 5 || d < 0 : d > JOUR * 1.3 || d < 0; };
   const sceneDe = v => actives.find(s => s.vil === v.id);

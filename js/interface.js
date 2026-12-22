@@ -9,7 +9,7 @@ const Interface = (() => {
   let categorie = 'divin';
   let tMaj = 0, tFiche = 0, tMini = 0, tEvol = 0, tCombat = 0, tDir = 0;
   let actifUI = false;
-  const ICONES = { naissance: '👶', mort: '🕯️', mariage: '💍', fondation: '🏘️', royaume: '👑', guerre: '⚔️', paix: '🕊️', catastrophe: '🔥', divin: '✨', exploit: '🏅', savoir: '💡', divers: '📜' };
+  const ICONES = { naissance: '👶', mort: '🕯️', mariage: '💍', fondation: '🏘️', royaume: '👑', guerre: '⚔️', paix: '🕊️', catastrophe: '🔥', divin: '✨', exploit: '🏅', savoir: '💡', arene: '🏟️', divers: '📜' };
 
   function init() {
     // vitesses
@@ -121,6 +121,15 @@ const Interface = (() => {
     zone.appendChild(d);
     setTimeout(() => { d.classList.add('part'); setTimeout(() => d.remove(), 700); }, fav || e.imp >= 2 ? 9000 : 6500);
   }
+  // un duel va commencer : un clic, et on y est
+  function annonceArene(c, v, b) {
+    if (!actifUI || Jeu.vitesse > 10) return;
+    const zone = $('annonces'); while (zone.children.length >= 5) zone.removeChild(zone.firstChild);
+    const d = document.createElement('div'), fav = c.f.some(f => G.favoris.has(f.h.id)); d.className = 'annonce arene-a' + (fav ? ' fav' : '');
+    d.innerHTML = `<span class="ic">🏟️</span><span><span class="an">${c.genre === 'prisonnier' ? 'Un prisonnier joue sa vie' : c.genre === 'visite' ? 'Un défi venu d\'ailleurs' : 'Duel de champions'} · ${echapper(v.nom)}</span><b>${echapper(c.f[0].h.prenom)}</b> contre <b>${echapper(c.f[1].h.prenom)}</b><em>Aller voir ›</em></span>`;
+    d.addEventListener('click', () => { if (Vie.flane.actif) flaner(false); if (Jeu.vitesse > 1 || !Jeu.vitesse) Jeu.regler(1); fermerFenetre(); fermerFiche(); const cam = Rendu.cam; cam.suivre = 0; cam.ancre = null; cam.x = b.x + 2.5; cam.y = b.y + 1.9; cam.zc = Math.max(cam.zc, clamp(innerHeight / 7.4, 70, 128)); d.remove(); });
+    zone.appendChild(d); const t = setInterval(() => { if (!Arenes.actifs.includes(c) || !d.isConnected) { clearInterval(t); d.classList.add('part'); setTimeout(() => d.remove(), 700); } }, 1000);
+  }
   function message(t, duree = 2600) {
     const m = $('message');
     m.innerHTML = echapper(t).replace(/\n/g, '<br>'); m.classList.remove('cache');
@@ -139,6 +148,7 @@ const Interface = (() => {
 
   // --- mise à jour régulière ---
   function maj(dt) {
+    Duel.maj(dt, actifUI && !!G);
     if (!actifUI || !G) return;
     tMaj -= dt; tFiche -= dt; tMini -= dt;
     if (tMaj <= 0) { tMaj = 0.25; majHaut(); }
@@ -338,9 +348,10 @@ const Interface = (() => {
     if (!c || (mort ? (h.deces - h.naissance) / AN < RACES[h.race].adulte : estEnfant(h))) { poser(z, ''); return; }
     const r = Combat.rang(h), n = Combat.niveau(h), suite = Combat.RANGS[r + 1];
     const etoiles = '<i class="on"></i>'.repeat(r) + '<i></i>'.repeat(5 - r);
+    const g = h.gloire, sable = g && (g.v || g.d) ? `<div class="cb-arene">🏟️ <b>${Arenes.nomGloire(h)}</b><span title="Prestige gagné dans l'arène">prestige ${Math.round(g.p)}</span><small>${accord(g.v, 'victoire')}, ${accord(g.d, 'défaite')}${g.m ? `, ${accord(g.m, 'mise à mort', 'mises à mort')}` : ''}</small></div>` : '';
     const faits = [c.n ? accord(c.n, 'combat') : 'aucun combat', h.tues ? `${accord(h.tues, 'adversaire')} vaincu${h.tues > 1 ? 's' : ''}` : '', c.z ? `${accord(c.z, 'mort')} remis sous terre` : ''].filter(Boolean).join(' · ');
     poser(z, `<h4>Au combat</h4><div class="combat"><div class="cb-rang"><b>${Combat.RANGS[r].n[h.sexe === 'f' ? 1 : 0]}</b><span class="galons">${etoiles}</span><em>${Math.round(n)}</em></div><small>${mort ? '' : echapper(premiereMaj(Combat.RANGS[r].d)) + '. '}${premiereMaj(faits)}.</small>
-      <div class="cb-stats">${Combat.CLES.map(k => { const s = Combat.STATS[k]; return `<span title="${echapper(s.d)}">${s.ic} ${s.nom}</span><div class="jauge" title="${echapper(s.d)}"><i style="width:${Math.round(c[k])}%;background:${c[k] >= 64 ? '#f2c93a' : c[k] >= 32 ? '#e8a05a' : '#a89a80'}"></i></div><b>${Math.round(c[k])}</b>`; }).join('')}</div></div>`);
+      <div class="cb-stats">${Combat.CLES.map(k => { const s = Combat.STATS[k]; return `<span title="${echapper(s.d)}">${s.ic} ${s.nom}</span><div class="jauge" title="${echapper(s.d)}"><i style="width:${Math.round(c[k])}%;background:${c[k] >= 64 ? '#f2c93a' : c[k] >= 32 ? '#e8a05a' : '#a89a80'}"></i></div><b>${Math.round(c[k])}</b>`; }).join('')}</div>${sable}</div>`);
   }
   // --- les combattants du monde, du meilleur au moins bon ---
   function remplirCombattants() {
@@ -348,8 +359,8 @@ const Interface = (() => {
     const compte = Combat.RANGS.map((r, i) => l.filter(x => Combat.rang(x[0]) === i).length);
     const html = l.length ? `<div class="sous" style="margin-bottom:8px">On ne naît pas combattant : chaque coup donné, évité ou reçu apprend quelque chose. L'entraînement aide, mais seuls les vrais combats font les vétérans.</div>
       <div class="traits" style="margin-bottom:10px">${Combat.RANGS.map((r, i) => compte[i] ? `<span class="trait" title="${echapper(premiereMaj(r.d))}">${r.n[0]} × ${compte[i]}</span>` : '').join('')}</div>
-      <table class="combattants"><tr><th></th><th>Habitant</th>${Combat.CLES.map(k => `<th title="${echapper(Combat.STATS[k].nom + ' : ' + Combat.STATS[k].d)}">${Combat.STATS[k].ic}</th>`).join('')}<th title="Combats livrés">Combats</th><th title="Morts-vivants abattus">🧟</th></tr>
-      ${l.slice(0, 60).map(([h, n], i) => { const v = villageDe(h); return `<tr class="r${Combat.rang(h)}"><td><em>${Math.round(n)}</em></td><td>${h.infecte ? '🩸 ' : ''}${lienHab(h.id)}<small>${Combat.nomRang(h)} · ${nomMetier(h).toLowerCase()}${v ? ' · ' + echapper(v.nom) : ''}</small></td>${Combat.CLES.map(k => `<td>${Math.round(h.cbt[k])}</td>`).join('')}<td>${h.cbt.n}</td><td>${h.cbt.z || ''}</td></tr>`; }).join('')}</table>${l.length > 60 ? `<div class="sous">… et ${l.length - 60} autres.</div>` : ''}` : '<div class="vide">Personne pour l\'instant. Fais naître quelqu\'un (onglet « Peuples »).</div>';
+      <table class="combattants"><tr><th></th><th>Habitant</th>${Combat.CLES.map(k => `<th title="${echapper(Combat.STATS[k].nom + ' : ' + Combat.STATS[k].d)}">${Combat.STATS[k].ic}</th>`).join('')}<th title="Combats livrés">Combats</th><th title="Morts-vivants abattus">🧟</th><th title="Prestige gagné dans l'arène">🏟️</th></tr>
+      ${l.slice(0, 60).map(([h, n], i) => { const v = villageDe(h); return `<tr class="r${Combat.rang(h)}"><td><em>${Math.round(n)}</em></td><td>${h.infecte ? '🩸 ' : ''}${lienHab(h.id)}<small>${Combat.nomRang(h)} · ${nomMetier(h).toLowerCase()}${v ? ' · ' + echapper(v.nom) : ''}</small></td>${Combat.CLES.map(k => `<td>${Math.round(h.cbt[k])}</td>`).join('')}<td>${h.cbt.n}</td><td>${h.cbt.z || ''}</td><td>${Math.round(Arenes.prestige(h)) || ''}</td></tr>`; }).join('')}</table>${l.length > 60 ? `<div class="sous">… et ${l.length - 60} autres.</div>` : ''}` : '<div class="vide">Personne pour l\'instant. Fais naître quelqu\'un (onglet « Peuples »).</div>';
     if (corps._p !== html) { corps._p = html; corps.innerHTML = html; }
   }
 
@@ -575,8 +586,16 @@ const Interface = (() => {
       <div class="sous">${v ? lienVil(v) : '<i>abandonné</i>'}${b.prog < 1 ? ` · 🚧 en chantier (${Math.round(b.prog * 100)} %)` : ''}</div>
       <div class="actions"><button data-a="fermer">✕</button></div>
       <div class="jauges"><span>Solidité</span><div class="jauge"><i style="width:${Math.round(b.pv / b.pvMax * 100)}%;background:#8fd06a"></i></div></div>
+      ${b.type === 'arene' ? ficheArene(b) : ''}
       ${b.type === 'geole' && v ? `<h4>Prisonniers</h4><div class="famille">${Captifs.de(v).map(h => lienHab(h.id) + ` <span class="sous">${h.dedans === b.id ? 'à l\'intérieur' : echapper(h.act || '')}</span>`).join('<br>') || '<span class="vide">Personne</span>'}</div>` : ''}
       ${b.type === 'maison' ? `<h4>Ceux qui y vivent (${hab.length}/${capacite(b)})</h4><div class="famille">${hab.map(id => lienHab(id)).join('<br>') || '<span class="vide">Personne</span>'}</div>` : ''}`;
+  }
+
+  function ficheArene(b) {
+    const ch = b.champion, l = (b.palmares || []).slice().reverse(), c = Arenes.combatDe(b), inv = [...G.habs.values()].filter(h => h.visite && h.visite.arene === b.id && h.visite.etat !== 'retour');
+    return `${c ? `<div class="activite">⚔️ En ce moment : ${lienHab(c.f[0].h.id)} contre ${lienHab(c.f[1].h.id)}</div>` : ''}${ch ? `<h4>${G.habs.has(ch.id) ? 'En titre' : 'Dernier champion'}</h4><div class="d-ligne">👑 ${lienHab(ch.id, ch.nom) || echapper(ch.nom)}${G.vils.has(ch.vil) && ch.vil !== b.vil ? `, de ${lienVil(G.vils.get(ch.vil))}` : ''} <span class="sous">depuis l'an ${ch.an}${ch.def ? ` · ${accord(ch.def, 'défense')}` : ''}</span></div>` : ''}
+      ${inv.length ? `<h4>Venus d'ailleurs</h4>${inv.map(h => `<div class="d-ligne">${lienHab(h.id)} <span class="sous">${echapper(h.act || '')}</span></div>`).join('')}` : ''}
+      <h4>Combats${b.combats ? ` (${b.combats}${b.morts ? `, dont ${accord(b.morts, 'mortel')}` : ''})` : ''}</h4>${l.map(p => `<div class="ligne-info"><span>${p.mort ? '🕯️' : p.genre === 'visite' ? '🧭' : p.genre === 'prisonnier' ? '⛓️' : '⚔️'} ${lienHab(p.gi, p.g) || echapper(p.g)} <span class="sous">bat</span> ${lienHab(p.pi, p.p) || echapper(p.p)}</span><span class="sous">an ${p.an}</span></div>`).join('') || '<div class="vide">Le sable est encore lisse.</div>'}`;
   }
 
   function ficheZombie(a) {
@@ -658,7 +677,7 @@ const Interface = (() => {
 
   function remplirChronique() {
     const corps = $('fenCorps');
-    const filtres = [['tout', 'Tout'], ['grands', 'Grands moments'], ['naissance', 'Naissances'], ['mariage', 'Mariages'], ['mort', 'Morts'], ['fondation', 'Villages'], ['savoir', '💡 Savoirs'], ['guerre', 'Guerres et paix'], ['catastrophe', 'Catastrophes'], ['fav', '⭐ Favoris']];
+    const filtres = [['tout', 'Tout'], ['grands', 'Grands moments'], ['naissance', 'Naissances'], ['mariage', 'Mariages'], ['mort', 'Morts'], ['fondation', 'Villages'], ['savoir', '💡 Savoirs'], ['arene', '🏟️ Arène'], ['guerre', 'Guerres et paix'], ['catastrophe', 'Catastrophes'], ['fav', '⭐ Favoris']];
     const liste = G.chronique.filter(e => {
       if (filtre === 'tout') return true;
       if (filtre === 'grands') return e.imp >= 1;
@@ -759,5 +778,5 @@ const Interface = (() => {
     } catch (e) { }
   }
 
-  return { init, relacherPouvoir, retour, parlerA, parlerFiche, nouvellePriere, flaner, legende, exaucer, basculerFenetre, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
+  return { init, annonceArene, relacherPouvoir, retour, parlerA, parlerFiche, nouvellePriere, flaner, legende, exaucer, basculerFenetre, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
 })();

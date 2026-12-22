@@ -71,7 +71,7 @@ const Captifs = (() => {
   // ---------- la liberté ----------
   const MOTIFS = {
     paix: c => `La paix a rendu ${c.prenom} aux siens.`, rancon: (c, o) => `${c.prenom} est libre : ${o.txt || 'la rançon est payée'}.`, dette: c => `${c.prenom} a payé sa dette et repart libre.`, grace: c => `${c.prenom} est relâché${E(c)}, soigné${E(c)}, avec du pain pour la route.`,
-    bravoure: c => `${c.prenom} a gagné sa liberté dans l'arène !`, evade: c => `${c.prenom} s'est évadé${E(c)} !`, secours: c => `Les siens ont délivré ${c.prenom} !`, ciel: c => `Une lumière brise les liens ${de_(c.prenom)}.`, main: c => `Une main géante a sorti ${c.prenom} de sa prison.`,
+    bravoure: (c, o) => o.duel ? `${c.prenom} a gagné sa liberté à mains nues !` : `${c.prenom} a gagné sa liberté dans l'arène !`, evade: c => `${c.prenom} s'est évadé${E(c)} !`, secours: c => `Les siens ont délivré ${c.prenom} !`, ciel: c => `Une lumière brise les liens ${de_(c.prenom)}.`, main: c => `Une main géante a sorti ${c.prenom} de sa prison.`,
     chute: c => `Plus personne ne garde ${c.prenom} : ${ilElle(c)} est libre.`, bonte: (c, o) => `${o.par ? o.par.prenom : 'Quelqu\'un'} a laissé la porte ouverte : ${c.prenom} est libre.`, ordre: (c, o) => `${o.par ? nomComplet(o.par) : 'Le chef'} libère ${c.prenom}.`
   };
   function liberer(h, motif, o = {}) {
@@ -79,7 +79,7 @@ const Captifs = (() => {
     const detient = G.vils.get(c.vil), ans_ = Math.max(0, annee() - c.an);
     h.captif = null; G._cPas = -1; finTache(h); if (h.dedans) sortir(h);
     if (!o.muet) noter(MOTIFS[motif](h, o), { type: motif === 'evade' || motif === 'secours' ? 'exploit' : 'paix', x: h.x, y: h.y, qui: [h.id].concat(o.par ? [o.par.id] : []), imp: c.roi || G.favoris.has(h.id) || motif === 'bravoure' ? 1 : 0 });
-    ajouterBio(h, { evade: `S'est évadé${E(h)}`, secours: `A été délivré${E(h)} par les siens`, bravoure: 'A gagné sa liberté dans l\'arène', dette: 'A payé sa dette à la mine et retrouvé sa liberté', ciel: 'A été libéré' + E(h) + ' par une lumière venue du ciel' }[motif] || 'A retrouvé la liberté');
+    ajouterBio(h, { evade: `S'est évadé${E(h)}`, secours: `A été délivré${E(h)} par les siens`, bravoure: o.duel ? 'A gagné sa liberté à mains nues' : 'A gagné sa liberté dans l\'arène', dette: 'A payé sa dette à la mine et retrouvé sa liberté', ciel: 'A été libéré' + E(h) + ' par une lumière venue du ciel' }[motif] || 'A retrouvé la liberté');
     const b = h.bio[h.bio.length - 1]; b.texte += ans_ ? `, après ${ans(ans_)} de captivité.` : '.';
     Ame.souvenir(h, 'liberte', { evade: 'J\'ai couru sans me retourner jusqu\'à ne plus entendre que moi.', bravoure: 'Ils criaient mon nom. Les mêmes qui m\'avaient attaché' + E(h) + '.', bonte: 'La porte n\'était pas fermée. Quelqu\'un avait posé un pain à côté.' }[motif] || 'Mes poignets sont légers. Je n\'arrête pas de les regarder.', 9);
     Ame.emouvoir(h, 'joie', 9); h.humeur = Math.min(100, h.humeur + 30);
@@ -130,7 +130,7 @@ const Captifs = (() => {
     const l = de(v); v.nbCaptifs = l.length; if (!l.length) return;
     const soldats = membres.filter(h => h.metier === 'soldat' && !h.ordre), cu = CULTURES[v.race];
     for (const h of l) {
-      const c = h.captif;
+      const c = h.captif; if (h.tache && h.tache.type === 'areneCombat') continue; // son sort se joue sur le sable
       if (c.etat === 'travail' && !c.fin) c.fin = G.temps + { orque: 1.6, humain: 1.1, nain: 2.4, sylvain: 0.3 }[v.race] * AN * hasard(0.8, 1.3);
       // les siens sont là, et plus personne ne le garde
       let ami = null, garde = false;
@@ -141,7 +141,7 @@ const Captifs = (() => {
     }
     // une fois par jour : quelqu'un tente sa chance, ou tous ensemble
     const jour = Math.floor(G.temps / JOUR); if (v._jourCaptifs === jour || heureJour() < 0.32) return; v._jourCaptifs = jour;
-    const prets = l.filter(h => h.captif && h.captif.etat === 'travail' && h.pv > h.pvMax * 0.45 && !h.malade);
+    const prets = l.filter(h => h.captif && h.captif.etat === 'travail' && h.pv > h.pvMax * 0.45 && !h.malade && !(h.tache && h.tache.type === 'areneCombat'));
     if (prets.length >= 4 && prets.length > soldats.length * 1.6 && chance(0.12)) {
       noter(`Les prisonniers ${de_(v.nom)} se soulèvent ! ${prets.length} d'entre eux s'échappent.`, { type: 'guerre', x: v.x, y: v.y, qui: prets.map(h => h.id), imp: 2 }); aVoir(v.x, v.y, prets.slice(0, 3).map(h => h.id), `Les prisonniers ${de_(v.nom)} se soulèvent.`, 9); Son.jouer('cor', v.x, v.y);
       for (const h of prets) fuir(h); return;
@@ -160,25 +160,28 @@ const Captifs = (() => {
     c.fin = G.temps + JOUR * hasard(1.2, 2.4); // si rien n'aboutit, on en reparlera
     const r = G.roys.get(c.roy), o = G.roys.get(c.orig.roy);
     if (genre_ === 'grace') { if (h.pv > h.pvMax * 0.7) { v.res.nourriture = Math.max(0, v.res.nourriture - 2); if (r && o) o.relations[r.id] = Math.min(100, (o.relations[r.id] || 0) + 14); c.bon += 3; liberer(h, 'grace'); } else h.pv = Math.min(h.pvMax, h.pv + h.pvMax * 0.35); return; }
+    if (genre_ === 'dette' && !c.vu && Arenes.de(v) && (aTrait(h, 'courageux') || aTrait(h, 'bagarreur') || Combat.niveau(h) > 26)) { c.vu = 1; c.arene = 1; ajouterBio(h, 'A choisi l\'arène plutôt que la mine.'); return; }
     if (genre_ === 'dette') { liberer(h, 'dette'); return; }
     if (genre_ === 'rancon') {
       if (r && o && enGuerre(r, o)) return;
       const cap = o && G.vils.get(o.capitale);
       const prix = cap && (cap.res.or >= 1 ? ['or', Math.min(3, Math.floor(cap.res.or)), n => accord(n, 'pièce') + ' d\'or'] : cap.res.nourriture > cap.membres.size * 1.5 + 10 ? ['nourriture', 10, () => 'dix sacs de grain'] : cap.res.fer >= 4 ? ['fer', 4, () => 'quatre lingots de fer'] : null);
       if (prix) { cap.res[prix[0]] -= prix[1]; v.res[prix[0]] = (v.res[prix[0]] || 0) + prix[1]; liberer(h, 'rancon', { txt: `${cap.nom} a payé ${prix[2](prix[1])}` }); return; }
+      if (!c.vu && Arenes.de(v) && G.temps - c.t0 > AN * 0.8 && chance(aTrait(h, 'peureux') ? 0.1 : 0.5)) { c.vu = 1; c.arene = 1; return; } // personne ne paie : reste le sable
       if (G.temps - c.t0 > AN * 3) liberer(h, 'ordre', { par: G.habs.get(v.chef) }); // personne ne paiera : on finit par ouvrir la porte
       return;
     }
-    // l'arène : un combat à mains nues contre un des leurs
+    if (Arenes.de(v)) { c.arene = 1; return; } // il attend son tour sur le sable
+    // pas encore d'arène : un duel à mains nues, au milieu du village
     if (h.pv < h.pvMax * 0.75 || h.dedans || (h.tache && !['corvee', 'pitance'].includes(h.tache.type))) return;
     if (Combat.niveau(h) < 20 && !aTrait(h, 'courageux') && G.temps - c.t0 < AN * 4) return;
     const a = membres.find(u => u.race === 'orque' && estAdulte(u) && !estVieux(u) && Scenes.libre(u) && u.pv > u.pvMax * 0.7 && dist2(u.x, u.y, h.x, h.y) < 150); if (!a) return;
-    noter(`Arène à ${v.nom} : ${nomComplet(h)}, ${G_(h, 'prisonnier', 'prisonnière')}, affronte ${nomComplet(a)} pour sa liberté.`, { type: 'exploit', x: h.x, y: h.y, qui: [h.id, a.id], imp: 1 });
+    noter(`À ${v.nom}, ${nomComplet(h)}, ${G_(h, 'prisonnier', 'prisonnière')}, défie ${nomComplet(a)} à mains nues pour sa liberté.`, { type: 'exploit', x: h.x, y: h.y, qui: [h.id, a.id], imp: 1 });
     Scenes.bagarre(h, a, { arene: true }); Ame.dire(h, choisir(['Si je gagne, vous ouvrez la porte.', 'Une seule règle : je pars d\'ici.']), { ton: 'crie' }); aVoir(h.x, h.y, [h.id, a.id], `${h.prenom} se bat pour sa liberté.`, 9);
   }
   function finArene(gagnant, perdant) {
     const h = gagnant.captif ? gagnant : perdant.captif ? perdant : null; if (!h) return;
-    if (h === gagnant) { Ame.dire(perdant, choisir(['…Ouvrez-lui la porte.', 'Celui-là est des nôtres. Ou presque.']), { ton: 'crie' }); liberer(h, 'bravoure'); } else { h.captif.fin = G.temps + AN * hasard(0.6, 1); h.captif.bon++; ajouterBio(h, 'A perdu dans l\'arène. Les orques ont quand même applaudi.'); }
+    if (h === gagnant) { Ame.dire(perdant, choisir(['…Ouvrez-lui la porte.', 'Celui-là est des nôtres. Ou presque.']), { ton: 'crie' }); liberer(h, 'bravoure', { duel: 1 }); } else { h.captif.fin = G.temps + AN * hasard(0.6, 1); h.captif.bon++; ajouterBio(h, 'A perdu son duel pour la liberté. Les orques ont quand même applaudi.'); }
   }
 
   // ---------- les tâches ----------
@@ -317,8 +320,8 @@ const Captifs = (() => {
     if (!p || !chance(p)) return null;
     const l = de(v).filter(c => c.captif.etat === 'travail' && !c.dedans); return l.length ? { type: 'compassion', t: 0, qui: choisir(l).id } : null;
   }
-  const SORTS = { arene: 'Il pourra gagner sa liberté dans l\'arène.', rancon: 'On attend une rançon.', dette: 'Il sera libre quand sa dette sera payée.', grace: 'On le soigne, puis on le laissera partir.' };
-  const avenir = h => { const v = G.vils.get(h.captif.vil); return v ? SORTS[CULTURES[v.race].sort].replace(/^Il /, G_(h, 'Il ', 'Elle ')).replace('on le ', G_(h, 'on le ', 'on la ')).replace('On le ', G_(h, 'On le ', 'On la ')).replace('Il sera', G_(h, 'Il sera', 'Elle sera')) : ''; };
+  const SORTS = { arene: 'Il pourra gagner sa liberté en combattant.', rancon: 'On attend une rançon.', dette: 'Il sera libre quand sa dette sera payée.', grace: 'On le soigne, puis on le laissera partir.' };
+  const avenir = h => { const v = G.vils.get(h.captif.vil); if (h.captif.arene) return 'Prochain combat : dans l\'arène, pour sa liberté. Et sa vie.'; return v ? SORTS[CULTURES[v.race].sort].replace(/^Il /, G_(h, 'Il ', 'Elle ')).replace('on le ', G_(h, 'on le ', 'on la ')).replace('On le ', G_(h, 'On le ', 'On la ')).replace('Il sera', G_(h, 'Il sera', 'Elle sera')) : ''; };
 
   return { liste, de, detenus, perdus, geole, peut, prendre, deporter, liberer, echanger, tache, majVillage, finArene, tacheVillageois, avenir, fuir };
 })();

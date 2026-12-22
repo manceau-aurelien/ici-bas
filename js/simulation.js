@@ -45,6 +45,7 @@ function pasSimulation() {
   if (G.ilesSales && G.pas % 10 === 0) calculerIles();
   majNature(TICK);
   majHabitants(TICK);
+  Arenes.maj(TICK);
   majAmes(TICK);
   majAnimaux(TICK);
   majEngins(TICK);

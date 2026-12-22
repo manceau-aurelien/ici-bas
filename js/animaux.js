@@ -136,6 +136,8 @@ function majAnimal(a, dt, compte) {
     return;
   }
 
+  // la foule d'une arène fait fuir les bêtes
+  if (Arenes.actifs.length && (G.pas + a.id) % 20 === 0) for (const c of Arenes.actifs) { const b = G.bats.get(c.arene); if (b && dist2(a.x, a.y, b.x + 2.5, b.y + 2) < 42) { a.etat = 'fuite'; a.fuyant = { x: b.x + 2.5, y: b.y + 2 }; a.t = 0; a.but = null; a.cible = 0; return; } }
   if (E.predateur) {
     if (a.etat === 'mange') { a.anim = 'mange'; if (a.t > 5) { a.faim = 0; a.etat = 'repos'; a.t = 0; } return; }
     if (a.etat === 'chasse') {

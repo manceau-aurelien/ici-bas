@@ -327,7 +327,7 @@ function ordonnerAssaut(r, o) {
   const voulus = Math.ceil(soldats.length * CULTURES[r.race].engage);
   for (const h of soldats) {
     if (engages >= voulus) break;
-    if (h.ordre || h.dedans || h.garde || h.escorte) continue;
+    if (h.ordre || h.dedans || h.garde || h.escorte || h.visite || (h.tache && h.tache.type === 'areneCombat')) continue;
     if (M.ile[caseDe(h.x, h.y)] !== M.ile[caseDe(cible.x, cible.y)]) continue;
     h.ordre = { vil: cible.id };
     if (!h.tache || ['flaner', 'entrainer', 'patrouiller', 'repos'].includes(h.tache.type)) { finTache(h); h.tache = { type: 'assaut', t: 0 }; }

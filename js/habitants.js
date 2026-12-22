@@ -390,6 +390,7 @@ function choisirTache(h) {
   if (h.captif) { h.tache = Captifs.tache(h) || { type: 'flaner', t: 0 }; return; }
   if (h.retour && !h.vil && h.faim < 0.75) { h.tache = { type: 'rentrer', t: 0 }; return; }
   if (h.escorte && v) { ration(h, v); h.tache = { type: 'escorter', t: 0 }; return; }
+  if (h.visite && v) { h.tache = { type: h.visite.etat === 'retour' ? 'rentrerVisite' : 'visiteArene', t: 0 }; return; } // un guerrier en route vers une arène
   // migration en cours
   if (h.groupe) { const g = G.groupes && G.groupes.get(h.groupe); if (g) { h.tache = g.chef === h.id ? { type: 'migrer', t: 0 } : { type: 'suivre', t: 0 }; return; } h.groupe = 0; }
   // un soldat en campagne ne rentre ni dormir ni manger : les vivres suivent l'armée, tant qu'il tient debout
@@ -917,7 +918,8 @@ const TACHES = {
     const v = villageDe(h);
     if (!v) return true;
     if (t.phase === 'chercher') {
-      const chantiers = v.bats.map(id => G.bats.get(id)).filter(b => b && b.prog < 1);
+      let chantiers = v.bats.map(id => G.bats.get(id)).filter(b => b && b.prog < 1);
+      if (chantiers.some(b => b.type !== 'arene')) chantiers = chantiers.filter(b => b.type !== 'arene'); // les jeux après le toit
       if (!chantiers.length && Defenses.prochain(v, h) >= 0) { h.tache = { type: 'muraille', t: 0, phase: 'chercher', n: 0 }; return false; }
       if (!chantiers.length) {
         // rien à bâtir : on va chercher du bois ou de la pierre
@@ -1613,6 +1615,7 @@ function verifierDanger(h) {
   const rayon = h.metier === 'soldat' ? 7 : 5;
   if (t && t.type === 'exil') return;
   if (h.captif && h.captif.etat === 'fuite') return;
+  const auSable = t && (t.type === 'areneCombat' || t.type === 'areneGradin'); // le bruit de la foule tient les bêtes à distance : seuls des morts ou un ennemi arrêtent un duel
   Spatial.autour(h.x, h.y, rayon, u => {
     if (u === h || u.mort || u.dedans) return;
     let hostile = false;
@@ -1622,7 +1625,7 @@ function verifierDanger(h) {
       if (u.captif) return;
       if (!hostile && u.enrage && u.enrage > G.temps) hostile = true;
     } else if (u.esp === 'zombie') hostile = Zombies.debout(u);
-    else if (u.esp) {
+    else if (u.esp && !auSable) {
       const e = ESPECES_ANI[u.esp];
       hostile = e.predateur && (u.cible === h.id || (u.etat === 'chasse' && G.habs.has(u.cible) && dist2(u.x, u.y, h.x, h.y) < 9));
       if (hostile && u.esp === 'ours' && h.metier !== 'soldat' && !h.heros) { h._ours = true; }
@@ -1735,7 +1738,7 @@ function mourir(h, cause, tueur) {
   G.morts.set(h.id, {
     id: h.id, prenom: h.prenom, nom: h.nom, race: h.race, sexe: h.sexe, naissance: h.naissance, deces: G.temps, cause,
     pere: h.pere, mere: h.mere, conjoint: h.conjoint, enfants: h.enfants.slice(), titre: h.titre, app: h.app, vilNom: v ? v.nom : h.captif ? h.captif.orig.nomVil : '',
-    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0, eq: h.eq || null, cbt: h.cbt || null, tues: h.tues || 0, tueur: tueur && tueur.race ? tueur.id : 0
+    bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0, eq: h.eq || null, cbt: h.cbt || null, gloire: h.gloire || null, tues: h.tues || 0, tueur: tueur && tueur.race ? tueur.id : 0
   });
   if (G.morts.size > 1400) eclaircirMorts();
   ajouterBio(G.morts.get(h.id), `Mort${accordE(h)} ${cause}, à ${ans(a)}.`);
@@ -1756,7 +1759,8 @@ function mourir(h, cause, tueur) {
     const p = !revient && placeTombe(v);
     if (p) { creerTombe(p.x, p.y, h, v); if (a >= 1) Scenes.prevoir('deuils', { id: h.id, v: v.id }); }
     quitterVillage(h);
-  } else if (!revient && M.alt[caseDe(h.x, h.y)] >= 0) creerTombe(h.x, h.y, h, null);
+  } else if (!revient && h.captif && G.vils.has(h.captif.vil)) { const vc = G.vils.get(h.captif.vil), p = placeTombe(vc); if (p) creerTombe(p.x, p.y, h, vc); } // enterré avec les autres, malgré tout
+  else if (!revient && M.alt[caseDe(h.x, h.y)] >= 0) creerTombe(h.x, h.y, h, null);
   const roy = v ? G.roys.get(v.roy) : null;
   const souverain = roy && roy.souverain === h.id;
   const imp = souverain || fav || h.heros ? 1 : 0;

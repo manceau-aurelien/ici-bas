@@ -39,10 +39,12 @@ const estEau = i => M.alt[i] < 0;
 const estTerre = i => M.alt[i] >= 0;
 const marchable = i => M.type[i] >= TY.SABLE && M.type[i] <= TY.MONT && !M.bloc[i];
 function caseDe(x, y) { const cx = Math.floor(x), cy = Math.floor(y); return dans(cx, cy) ? idx(cx, cy) : -1; }
+let caseOccupee = null; // rempli par arenes.js
 function coutCase(i) {
   let c = COUT_TY[M.type[i]];
   c *= 1 - 0.5 * M.usure[i];
   if (M.champ[i]) c *= 1.25;
+  if (caseOccupee && caseOccupee(i)) c += 9; // on fait le tour d'un duel
   return c;
 }
 function bordDeau(i) { // case de terre qui touche l'eau

@@ -29,6 +29,8 @@ const SAVOIRS = [
   { id: 'belier', nom: 'Le bélier', ic: '🐏', b: 'att', age: 2, pre: ['lances', 'roues'], effet: 'De quoi enfoncer une porte.', d: 'Un tronc, des roues, et l\'envie d\'entrer.', r: 'On pourrait frapper à la porte.' },
   { id: 'tactique', nom: 'L\'ordre de bataille', n: { orque: 'Les tambours de guerre' }, ic: '🥁', b: 'att', age: 2, pre: ['lances'], effet: 'Les soldats se battent ensemble.', d: 'Quand je crie « gauche », on va à gauche.', r: 'Ta gauche ou la mienne ?' },
 
+  { id: 'jeux', nom: 'Les jeux de l\'arène', n: { sylvain: 'Les joutes de la clairière', orque: 'La fosse de combat' }, ic: '🏟️', b: 'att', age: 2, pre: ['fonte'], effet: 'Une arène : les meilleurs s\'y affrontent, et l\'on vient de loin.', d: 'Et si on se battait… pour regarder ?', r: 'Je prends la place du milieu.' },
+
   { id: 'acier', nom: 'L\'acier', ic: '🗡️', b: 'att', age: 3, cle: true, pre: ['fonte'], besoin: 'forge', effet: 'Des lames qui ne plient plus.', d: 'J\'ai plié la lame cent fois. Elle est fâchée, maintenant.', r: 'Moi aussi, à sa place.' },
   { id: 'remparts', nom: 'Les remparts', n: { sylvain: 'La muraille vivante', nain: 'Les murs cyclopéens', orque: 'Le mur de crocs' }, ic: '🧱', b: 'def', age: 3, pre: ['palissade', 'taille'], effet: 'La pierre remplace le bois autour du village.', d: 'Un mur, ça ne sert à rien. Jusqu\'au jour où.', r: 'Où quoi ?' },
   { id: 'arbalete', nom: 'L\'arbalète', n: { sylvain: 'L\'arc long', orque: 'Le lance-pieux' }, ic: '🏹', b: 'att', age: 3, pre: ['fonte', 'lances'], effet: 'Des soldats qui tirent de loin.', d: 'Même Eudes peut viser juste.', r: 'Je suis là, tu sais.' },
@@ -141,6 +143,7 @@ const Savoirs = (() => {
     if (['belier', 'catapulte', 'canon'].includes(s.id)) return c && c.enceinte ? 6 : v.voie === 'lame' ? 1.6 : 0.6;
     if (['palissade', 'remparts', 'tours', 'baliste', 'bastion'].includes(s.id)) return v.menaceLoin ? 3.5 : v.attaques > 0.4 ? 2 : 1;
     if (s.id === 'medecine' && v.menaceLoin) return 3;
+    if (s.id === 'jeux') return { orque: 6, humain: 5, nain: 4.5, sylvain: 2 }[v.race];
     if (['araire', 'four', 'moulin'].includes(s.id)) return v.res.nourriture < v.membres.size ? 3 : 1;
     return 1;
   }

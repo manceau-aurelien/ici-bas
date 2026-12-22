@@ -96,5 +96,5 @@ function premiereMaj(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
 
 // Effets visuels et sons : remplacés par rendu.js et son.js (vides sans écran, pour les essais)
 // vu : quelqu'un regarde-t-il d'assez près pour lire ? tempo : combien de temps une phrase doit rester ; parler : afficher une bulle ; rayon : un rai de lumière
-const Effets = { ajouter() {}, texte() {}, secousse() {}, vu() { return false; }, parler() {}, rayon() {}, photo() {}, tempo: 1 };
+const Effets = { ajouter() {}, texte() {}, secousse() {}, vu() { return false; }, parler() {}, rayon() {}, photo() {}, ralenti() {}, tempo: 1 };
 const Son = { jouer() {}, voix() {} };

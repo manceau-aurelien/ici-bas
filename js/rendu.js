@@ -150,7 +150,7 @@ const Rendu = (() => {
         case 'debris': p.vx = hasard(-3, 3); p.vy = hasard(-2, 2); p.vz = hasard(3, 6); p.vie = hasard(0.8, 1.4); p.c = choisir(['#5a4a3a', '#8a7a6a', '#3a3a3a', '#e86a20']); break;
         case 'goutte': p.vie = 0.4; break;
         case 'boule': p.vie = 0.46; p.vx = (o.tx - x) / 0.45; p.vy = (o.ty - y) / 0.45; p.vz = 1.575; break;
-        case 'mot': p.vz = 0.5; p.vie = 1.1; p.x += hasard(-0.12, 0.12); p.coul = o.coul || '#ffffff'; break;
+        case 'mot': p.vz = 0.5; p.vie = 1.1; p.x += hasard(-0.12, 0.12); p.coul = o.coul || '#ffffff'; p.gros = o.gros || 1; if (p.gros > 1.2) p.vie = 1.7; break;
         case 'sang': p.vx = hasard(-0.7, 0.7); p.vy = hasard(-0.2, 0.2); p.vz = hasard(0.6, 1.5); p.vie = 0.5; p.c = '#a8342c'; break;
         case 'souffle': p.vx = o.vx || 0.2; p.vz = 0.12; p.vie = 1.1; p.s = 0.05; break;
       }
@@ -181,7 +181,7 @@ const Rendu = (() => {
       const sx = (p.x - cam.x0) * z, sy = (p.y - p.z - cam.y0) * z;
       const f = p.vie / p.max;
       switch (p.type) {
-        case 'mot': if (z > 26 && lisible) { const ta = clamp(z * 0.19, 10, 15); ctx.globalAlpha = Math.min(1, f * 2.2); ctx.font = `700 ${ta}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,10,0.75)'; ctx.strokeText(p.c, sx, sy); ctx.fillStyle = p.coul; ctx.fillText(p.c, sx, sy); ctx.globalAlpha = 1; } break;
+        case 'mot': if (z > 26 && lisible) { const ta = clamp(z * 0.19, 10, 15) * p.gros * (p.gros > 1.2 ? 1 + Math.max(0, 0.18 - p.t) * 4 : 1); ctx.globalAlpha = Math.min(1, f * 2.2); ctx.font = `700 ${ta}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,10,0.75)'; ctx.strokeText(p.c, sx, sy); ctx.fillStyle = p.coul; ctx.fillText(p.c, sx, sy); ctx.globalAlpha = 1; } break;
         case 'copeaux': case 'eclats': case 'sang': case 'terre': case 'ble': case 'debris':
           ctx.fillStyle = p.c || '#999'; const s = Math.max(1.5, z * (p.type === 'debris' ? 0.08 : 0.04)); ctx.fillRect(sx - s / 2, sy - s / 2, s, s); break;
         case 'confettis': ctx.fillStyle = p.c; ctx.save(); ctx.translate(sx, sy); ctx.rotate(p.t * 8); ctx.fillRect(-z * 0.03, -z * 0.015, z * 0.06, z * 0.03); ctx.restore(); break;
@@ -443,6 +443,7 @@ const Rendu = (() => {
     }
     for (const b of G.bats.values()) {
       if (!visible(b.x + b.w / 2, b.y + b.h, b.w + 3)) continue;
+      if (b.type === 'arene') { entree('ar', b, b.x + b.w / 2, b.y + 0.12); entree('av', b, b.x + b.w / 2, b.y + b.h - 0.42); continue; } // les gradins derrière, le muret devant
       entree('b', b, b.x + b.w / 2, b.y + b.h - (b.type === 'ponton' ? 0.9 : 0.02));
     }
     for (const h of G.habs.values()) {
@@ -486,6 +487,7 @@ const Rendu = (() => {
     }
   }
 
+  const estrade = h => h.tache && h.tache.type === 'areneGradin' && h.tache.la ? h.tache.e : 0; // assis dans les gradins, on est plus haut
   function couleurRoyDe(vilId) { const v = G.vils.get(vilId); const r = v && G.roys.get(v.roy); return r ? r.couleur : '#bbbbbb'; }
 
   function dessinerObjets(liste, z, t) {
@@ -554,9 +556,11 @@ const Rendu = (() => {
         flammes(sx, sy, 0.26 * z, t + o.id);
       }
       else if (e.k === 'b') dessinerBatiment(o, z, k, t);
+      else if (e.k === 'ar') DessinArene.dos(ctx, o, cam, z, t, couleurRoyDe(o.vil));
+      else if (e.k === 'av') DessinArene.devant(ctx, o, cam, z, t, couleurRoyDe(o.vil));
       else if (e.k === 'h') {
         const h = o;
-        const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0) * z;
+        const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0 - estrade(h)) * z;
         const v = G.vils.get(h.vil), r = v ? G.roys.get(v.roy) : null;
         if (h.heros) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 3); ctx.drawImage(lueur, sx - z * 0.5, sy - z * 0.9, z, z); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
         if (h.touche > 0) h.touche -= 1 / 60;
@@ -737,6 +741,7 @@ const Rendu = (() => {
         }
       }
     }
+    for (const e of liste) if (e.k === 'ar') DessinArene.lumieres(ctx, e.o, cam, z, n, t, lueur);
     Ages.lumieres(liste, z, n, lueur);
     for (const q of Scenes.actives) if (q.type === 'veillee' && q.pret) { const s = z * 3 * vacille(q.id); ctx.globalAlpha = n * 0.62; ctx.drawImage(lueur, (q.x - cam.x0) * z - s, (q.y - 0.2 - cam.y0) * z - s, s * 2, s * 2); }
     for (const [i, f] of G.feux) {
@@ -884,21 +889,22 @@ const Rendu = (() => {
       const e = liste[q];
       if (e.k !== 'h' && e.k !== 'a') continue;
       const u = e.o;
-      const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0) * z;
+      const sx = (e.x - cam.x0) * z, sy = (e.y - cam.y0 - (u.race ? estrade(u) : 0)) * z;
       const hauteur = (u.race ? 44 * RACES[u.race].taille * (estEnfant(u) ? 0.75 : 1) : 26) * k;
       if (selection === u.id || survol === u.id) {
         ctx.strokeStyle = selection === u.id ? '#ffe27a' : 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.ellipse(sx, sy, Math.max(8, 0.32 * z), Math.max(3, 0.12 * z), 0, 0, 7); ctx.stroke();
       }
       // la santé de ceux qui se battent, pour voir qui prend le dessus
-      if (z > 24 && (u.race ? u.touche > 0 || (u.tache && u.tache.type === 'combattre') : u.esp === 'zombie' && u.pv < u.pvMax && u.phase !== 'corps')) {
-        const w = Math.max(16, 0.42 * z), f = clamp(u.pv / u.pvMax, 0, 1), y = sy + Math.max(3, 0.08 * z);
+      const duel = u.race && u.tache && u.tache.type === 'areneCombat' && Arenes.combatDeHab(u);
+      if (z > 24 && (u.race ? (duel && duel.phase === 'lutte') || (!duel && u.touche > 0) || (u.tache && u.tache.type === 'combattre') : u.esp === 'zombie' && u.pv < u.pvMax && u.phase !== 'corps')) {
+        const w = Math.max(16, 0.42 * z), f = duel ? clamp(Arenes.vieDe(u), 0, 1) : clamp(u.pv / u.pvMax, 0, 1), y = sy + Math.max(3, 0.08 * z);
         ctx.fillStyle = 'rgba(20,16,12,0.7)'; ctx.fillRect(sx - w / 2 - 1, y - 1, w + 2, 5); ctx.fillStyle = u.race ? (f > 0.5 ? '#8fd06a' : f > 0.25 ? '#e8c46a' : '#e56b5a') : '#a9b88a'; ctx.fillRect(sx - w / 2, y, w * f, 3);
       }
       if (!u.race) continue;
       const fav = G.favoris.has(u.id);
       const parle = Vie.parle(u.id);
-      const montrerNom = !(parle && survol !== u.id) && ((u.captif && z > 34) || selection === u.id || survol === u.id || (fav && z > 22) || (opts.noms && z > 62));
+      const montrerNom = !(parle && survol !== u.id) && !(estrade(u) && survol !== u.id && selection !== u.id) && ((u.captif && z > 34) || selection === u.id || survol === u.id || (fav && z > 22) || (opts.noms && z > 62));
       if (montrerNom) {
         const taille = clamp(z * 0.2, 10, 13);
         ctx.font = `600 ${taille}px system-ui, sans-serif`;

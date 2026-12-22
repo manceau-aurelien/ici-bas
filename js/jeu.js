@@ -9,6 +9,8 @@ const Jeu = (() => {
   const souris = { x: 0, y: 0, bas: false, bouton: -1, glisse: false, dx: 0, dy: 0, depart: null, tSurvol: 0 };
   const ecran = document.getElementById('ecran');
 
+  const lent = { t: 0, f: 1 }; // au moment décisif d'un duel qu'on regarde, le temps s'étire
+  Effets.ralenti = (d, f) => { if (typeof Duel !== 'undefined' && Duel.visible && vitesse <= 1) { lent.t = d; lent.f = f; } };
   function regler(v) {
     if (v === 0 && vitesse === 0) v = vitesseAvantPause || 1;
     if (v !== 0) vitesseAvantPause = v;
@@ -48,7 +50,7 @@ const Jeu = (() => {
   }
 
   // le monde change : on oublie les bulles et les scènes de l'ancien
-  function oublierScenes() { Vie.vider(); Ages.vider(); Rendu.oublierPhotos(); Scenes.actives.length = 0; for (const k in Scenes.attentes) Scenes.attentes[k].length = 0; }
+  function oublierScenes() { Vie.vider(); Ages.vider(); Rendu.oublierPhotos(); Scenes.actives.length = 0; Arenes.actifs.length = 0; for (const k in Scenes.attentes) Scenes.attentes[k].length = 0; }
 
   function afficherChargement(oui) { document.getElementById('chargement').classList.toggle('cache', !oui); }
 
@@ -134,7 +136,8 @@ const Jeu = (() => {
     dernier = maintenant;
     if (!G) return;
     try {
-      acc += dt * vitesse;
+      if (lent.t > 0) lent.t -= dt;
+      acc += dt * vitesse * (lent.t > 0 ? lent.f : 1);
       const maxPas = vitesse >= 30 ? 16 : vitesse >= 10 ? 10 : 6;
       let n = 0;
       const t0 = performance.now();

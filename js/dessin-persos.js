@@ -67,9 +67,31 @@ const Persos = (() => {
       case 'pousse': p.bA = -1.4; p.bB = -1.3; p.rot = 0.2; p.jA = 0.35; p.jB = -0.4; break;
       case 'offre': p.genou = true; p.bA = -1.35 + Math.sin(T * 2) * 0.05; p.bB = 0.2; break;
     }
+    if (anim === 'duel') duel(p, h, T);
     if (h.parole && h.parole.ton !== 'pense' && !p.couche) p.bouche = Math.sin(T * 17 + h.id) > (h.parole.t < 0.35 ? 2 : -0.1) ? 1 : 0;
     if (h.geste && !p.nage) gestes(p, h, T);
     return p;
+  }
+
+  // Le combat d'arène : la garde, puis chaque coup à son rythme
+  function duel(p, h, T) {
+    const c = h.tache && h.tache.coup, f = c ? clamp(c.t / c.d, 0, 1) : 0, s = Math.sin(f * Math.PI);
+    if (!h.marche) { p.jA = 0.34; p.jB = -0.36; p.y = -Math.abs(Math.sin(T * 5 + h.id)) * 1.2; } p.bA = -1.25 + Math.sin(T * 4 + h.id) * 0.1; p.bB = -0.95; p.rot = 0.06;
+    if (!c) return;
+    switch (c.type) {
+      case 'frappe': p.bA = f < 0.4 ? lerp(-1.25, -2.85, f / 0.4) : lerp(-2.85, -0.15, (f - 0.4) / 0.6); p.rot = f < 0.4 ? -0.1 : 0.2; p.dx = s * 5; break;
+      case 'lourd': p.bA = f < 0.68 ? lerp(-1.25, -3.25, lisse(0, 1, f / 0.68)) : lerp(-3.25, 0.05, (f - 0.68) / 0.32); p.bB = p.bA + 0.25; p.rot = f < 0.68 ? -0.2 * f / 0.68 : 0.36; p.y = f < 0.68 ? -5 * f / 0.68 : 1.5; p.dx = f < 0.68 ? -3 : 7; p.bouche = 1; break;
+      case 'charge': p.rot = 0.34; p.bA = -1.75; p.bB = -1.5; p.dx = 5; p.bouche = 1; break;
+      case 'balayage': p.genou = true; p.y = 0; p.bA = lerp(-1.7, 0.9, lisse(0, 1, f)); p.bB = 0.5; p.rot = 0.22; break;
+      case 'sable': p.bA = -1; p.bB = f < 0.5 ? lerp(0.3, -2, f * 2) : -1.7; p.rot = 0.2; break;
+      case 'provoque': p.bA = -2.7 + Math.sin(T * 12) * 0.16; p.bB = -2.2; p.rot = -0.1; p.teteBas = -0.2; p.bouche = 1; break;
+      case 'parade': p.bA = -2.05; p.bB = -1.75; p.rot = -0.16; p.dx = -s * 3; break;
+      case 'esquive': p.rot = -0.42 * s; p.dx = -s * 9; p.y = -s * 5; break;
+      case 'touche': p.rot = -0.34 * s; p.dx = -s * 6; p.teteBas = -0.24 * s; p.bA = -0.5; p.bB = 0.7; p.bouche = 1; break;
+      case 'sol': p.couche = true; p.dos = true; p.bA = f > 0.7 && c.d < 9 ? -1.3 : 0.7; p.bB = 0.6; p.y = 0; break;
+      case 'releve': p.genou = true; p.rot = 0.3; p.bA = -0.3; p.y = 0; break;
+      case 'triomphe': p.bA = -2.95 + Math.sin(T * 8) * 0.12; p.bB = -2.7; p.y = -Math.abs(Math.sin(T * 6)) * 3.4; p.teteBas = -0.3; p.bouche = 1; break;
+    }
   }
 
   // Un geste passager par-dessus la pose : saluer, rire, hausser les épaules, étreindre…
@@ -111,6 +133,7 @@ const Persos = (() => {
     if (h.emo) return h.emo.type;
     if (h.tache && h.tache.type === 'fuir') return 'peur';
     if (h.anim === 'combat') return 'colere';
+    if (h.anim === 'duel' && !(h.tache && h.tache.coup && h.tache.coup.type === 'triomphe')) return h.tache && h.tache.coup && ['touche', 'sol'].includes(h.tache.coup.type) ? 'mal' : 'colere';
     if (h.deuil > 0) return 'tristesse';
     if (h.malade > 0) return 'mal';
     if (h.humeur < 30) return 'tristesse';
@@ -434,7 +457,9 @@ const Persos = (() => {
     const piece = h.metier === 'soldat' && h.eq ? h.eq.arme : null, deLoin = piece && ['arbalete', 'mousquet', 'fusil', 'arcLong'].includes(piece.t);
     if (h.anim === 'arc' && deLoin) outil = piece.t;
     let bA = p.bA;
-    const enAction = !!p.outil || h.anim === 'combat';
+    const surSable = h.anim === 'duel' && h.tache && h.tache.arme && !p.couche;
+    if (surSable) outil = h.tache.arme;
+    const enAction = !!p.outil || h.anim === 'combat' || surSable;
     if (p.mainLibre && !p.outil && h.anim !== 'combat') outil = null;
     if (o.pluie && (!outil || outil === outilMetier) && h.metier !== 'soldat' && !enAction && !h.porte && !p.mainLibre && !p.assis && !p.couche && !p.genou && h.id % 5 < 2) { outil = 'feuille'; bA = -2.5; }
     if (h.bouquet && h.bouquet > G.temps) { outil = 'fleur'; bA = -1.4; }

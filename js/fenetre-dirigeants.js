@@ -27,6 +27,10 @@ const Dirigeants = (() => {
   }
 
   // ---------- la fenêtre ----------
+  function arenes(r, vils) {
+    const p = Arenes.prestigeRoy(r), l = vils.map(v => [v, Arenes.de(v)]).filter(x => x[1]); if (!l.length && p < 5) return '';
+    return `<div class="d-ligne">🏟️ Prestige <b>${p}</b>${l.map(([v, b]) => { const c = b.champion && G.habs.get(b.champion.id); return ` · arène ${de_(ech(v.nom))}${c ? `, titre à ${lien(c)}${c.vil !== v.id && villageDe(c) ? ` (${ech(villageDe(c).nom)})` : ''}` : ''}`; }).join('')}</div>`;
+  }
   function ongletChefs() {
     const roys = [...G.roys.values()].map(r => ({ r, f: puissanceRoy(r) })).sort((a, b) => b.f - a.f), max = Math.max(1, ...roys.map(x => x.f));
     if (!roys.length) return '<div class="vide">Aucun royaume pour l\'instant. Fais naître un peuple (onglet « Peuples ») : le premier village fera le premier souverain.</div>';
@@ -46,6 +50,7 @@ const Dirigeants = (() => {
           <div class="d-traits"><span class="trait culture" title="${ech(cu.txt)}">${cu.ic} ${RACES[r.race].nom} : ${cu.nom.toLowerCase().replace(/([^x])$/, '$1s')}</span>${s ? s.traits.map(t => `<span class="trait" title="${ech(TRAITS[t].d)}">${nomTrait(s, t)}</span>`).join('') : ''}</div>
           ${sz ? `<div class="d-ligne soumis-l">⛓️ Soumis à ${lienR(sz)} depuis l'an ${r.soumisAn}, et lui paie tribut.</div>` : ''}
           ${vas.length || conquis.length ? `<div class="d-ligne">👑 Domine ${[...vas.map(o => `${lienR(o)} <small>(royaume soumis)</small>`), ...conquis.map(v => `<span class="lien" data-lien="vil:${v.id}">${ech(v.nom)}</span> <small>(pris ${v.joug.genre === 'f' ? 'à la' : 'au'} ${ech(v.joug.de)})</small>`)].join(', ')}.</div>` : ''}${det ? `<div class="d-ligne">⛓️ Détient <b>${accord(det, 'prisonnier')}</b>.</div>` : ''}
+          ${arenes(r, vils)}
           ${per ? `<div class="d-ligne">🗝️ ${accord(per, 'des siens est prisonnier', 'des siens sont prisonniers').replace(/^1 des siens/, 'Un des siens')} ailleurs${exil ? `, dont ${lien(exil)}, qui portait la couronne` : ''}.</div>` : ''}
           ${g || al ? `<div>${g}${al}</div>` : ''}
           ${vils.length > 1 ? `<div class="sous d-chefs">Chefs de village : ${vils.filter(v => v.id !== r.capitale).map(v => { const c = G.habs.get(v.chef); return `${ech(v.nom)}${c ? ` (${lien(c, c.prenom)})` : ''}`; }).join(', ')}</div>` : ''}
