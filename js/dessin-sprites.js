@@ -337,7 +337,7 @@ const SPR = (() => {
     const m = MAT[race] || MAT.humain;
     const f = {
       maison: peindreMaison, centre: peindreCentre, grenier: peindreGrenier, ponton: peindrePonton, mine: peindreMine,
-      forge: peindreForge, temple: peindreTemple, tour: peindreTour, caserne: peindreCaserne, port: peindrePort, moulin: peindreMoulin, ecole: peindreEcole, atelier: peindreAtelier
+      forge: peindreForge, temple: peindreTemple, tour: peindreTour, caserne: peindreCaserne, geole: peindreGeole, port: peindrePort, moulin: peindreMoulin, ecole: peindreEcole, atelier: peindreAtelier
     }[type];
     f(ctx, info, W, h * S, niv, race, m, couleur);
     return info;
@@ -760,6 +760,16 @@ const SPR = (() => {
     info.lumieres.push({ x: W / 2, y: -150, r: 0.8 });
   }
 
+  // la geôle : un toit, un sol, et des barreaux dessinés par-dessus les prisonniers (rendu.js)
+  function peindreGeole(ctx, info, W, H, niv, race, m) {
+    const x = 5, l = W - 10, h = 46, pierre = race === 'nain' || race === 'humain', bois = race === 'sylvain' ? '#6f7f4a' : '#6e5236';
+    ctx.fillStyle = '#4a4036'; ctx.fillRect(x, -h, l, h); ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x, -h, l, 16);
+    ctx.fillStyle = '#8a7a58'; ctx.beginPath(); ctx.ellipse(W / 2, -3, l / 2 - 6, 6, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#b8a472'; ctx.lineWidth = 1.2; for (let i = 0; i < 14; i++) { const px = x + 10 + (i * 37 % (l - 20)); ctx.beginPath(); ctx.moveTo(px, -2 - i % 4); ctx.lineTo(px + 6, -5 - i % 3); ctx.stroke(); }
+    ctx.fillStyle = pierre ? '#8f8a82' : bois; for (const px of [x - 2, x + l - 8]) { ctx.fillRect(px, -h - 2, 10, h + 2); ctx.strokeStyle = '#2a1e18'; ctx.lineWidth = 2; ctx.strokeRect(px, -h - 2, 10, h + 2); }
+    ctx.fillStyle = m.toit[1]; ctx.beginPath(); ctx.moveTo(x - 9, -h); ctx.lineTo(x + 8, -h - 22); ctx.lineTo(x + l - 8, -h - 22); ctx.lineTo(x + l + 9, -h); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#2a1e18'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = 1.6; for (let i = 1; i < 7; i++) { ctx.beginPath(); ctx.moveTo(x + l * i / 7, -h - 21); ctx.lineTo(x + l * i / 7, -h - 1); ctx.stroke(); }
+    mat(ctx, info, x + l - 6, -h - 20, 14);
+  }
   function peindreCaserne(ctx, info, W, H, niv, race, m) {
     const x = 6, larg = W - 12;
     facade(ctx, info, x, larg, 52, 48, { m, mur: race === 'orque' ? '#6e5236' : '#a8a298', pierre: race !== 'orque', rondins: race === 'orque', toit: m.toit[1], toitS: m.toitS[1], motif: race === 'orque' ? 'peaux' : 'tuiles' });

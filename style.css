@@ -50,7 +50,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .annonce.fav { border-left-color: #ffe27a; background: rgba(60, 48, 20, 0.92); }
 .annonce .an { color: var(--doux); font-size: 11px; display: block; }
 @keyframes entre { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
-#message { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); background: var(--fond-clair); border: 1px solid var(--bord); padding: 8px 16px; border-radius: 10px; z-index: 30; box-shadow: var(--ombre); }
+#message { position: fixed; top: calc(64px + var(--guerres, 0px)); left: 50%; transform: translateX(-50%); background: var(--fond-clair); border: 1px solid var(--bord); padding: 8px 16px; border-radius: 10px; z-index: 30; box-shadow: var(--ombre); }
 
 /* fiche */
 #fiche { position: fixed; right: 12px; top: 62px; width: 340px; max-height: calc(100vh - 250px); overflow: auto; padding: 14px; z-index: 11; }
@@ -323,3 +323,23 @@ body:not(.flane) #legende { opacity: 0; }
 .cr-pied { margin-top: 8px; color: var(--doux); font-size: 12px; line-height: 1.45; }
 .logo, #date, #heure, #compteurs span { white-space: nowrap; }
 @media (max-width: 1620px) { #compteurs { gap: 9px; padding: 4px 9px; font-size: 13.5px; } #heure { min-width: 0; } #haut .titre { gap: 9px; padding: 4px 11px; } .vitesses button { width: 33px; } }
+
+/* ===== guerres, dirigeants, prisonniers ===== */
+#guerres { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; flex-direction: column; gap: 4px; }
+#guerres button { display: grid; grid-template-columns: 170px 150px 170px; align-items: center; gap: 9px; height: 26px; padding: 0 11px; font-size: 12.5px; background: var(--fond); border: 1px solid var(--bord); border-radius: 9px; box-shadow: var(--ombre); }
+#guerres button:hover { background: var(--fond-clair); }
+#guerres span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #guerres .ga { text-align: right; font-weight: 600; } #guerres .gb { text-align: left; color: var(--doux); }
+body.flane #guerres { display: none; }
+.pt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.5); margin: 0 6px 0 0; vertical-align: 0; } .gb .pt, .g-tete b:last-child .pt { margin: 0 0 0 6px; }
+.g-barre { position: relative; display: flex; height: 9px; border-radius: 5px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.55); } .g-barre i { display: block; transition: width 0.6s; } .g-barre b { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.75); }
+.guerre { background: rgba(255, 255, 255, 0.05); border-radius: 11px; padding: 9px 12px; margin-bottom: 8px; } .g-tete { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; } .g-tete em { color: var(--or); font-style: normal; font-size: 13px; } .g-tete b { font-weight: 600; }
+.g-faits { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 6px; font-size: 12.5px; } .g-faits span { margin-right: 10px; } .g-faits > div:last-child span { margin: 0 0 0 10px; } .g-faits small { color: var(--doux); text-align: center; }
+.dirigeant { position: relative; display: flex; gap: 13px; padding: 11px 13px 11px 16px; margin-bottom: 9px; background: rgba(255, 255, 255, 0.05); border-radius: 13px; overflow: hidden; } .dirigeant::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c); }
+.dirigeant .portrait { width: 74px; height: 90px; border-radius: 9px; border: 1px solid var(--bord); flex: none; cursor: pointer; } .dirigeant.soumis .portrait { filter: saturate(0.55) brightness(0.86); }
+.d-rang { position: absolute; left: 11px; top: 5px; z-index: 1; min-width: 21px; height: 21px; line-height: 21px; text-align: center; border-radius: 11px; background: var(--or); color: #2a1e10; font-weight: 700; font-size: 12px; }
+.d-corps { flex: 1; min-width: 0; } .d-nom { display: flex; justify-content: space-between; align-items: flex-start; font-family: Georgia, serif; font-size: 18px; } .d-nom .blason { width: 30px; height: 36px; margin-bottom: -16px; } .d-roy { margin: 3px 0; }
+.d-force { height: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 4px; overflow: hidden; margin: 5px 0 7px; } .d-force i { display: block; height: 100%; background: var(--c); }
+.d-traits { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; } .trait.culture { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.22); }
+.d-ligne { font-size: 13px; line-height: 1.5; margin: 4px 0; } .d-ligne small { color: var(--doux); } .soumis-l { color: #ffb8a6; } .d-chefs { margin-top: 4px; } .captif-l { color: #ffb8a6; }
+.cr-culture { margin-top: 7px; font-size: 12px; line-height: 1.4; color: var(--doux); }
+.d-guerre .gagne { color: #a9e07f; } .d-guerre .perd { color: #ff9a8a; }

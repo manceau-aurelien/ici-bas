@@ -30,6 +30,7 @@ const DEF_BAT = {
   moulin: { w: 2, h: 2, pv: 70, cout: { bois: 22, pierre: 8 }, nom: 'Moulin' },
   ecole: { w: 2, h: 2, pv: 80, cout: { bois: 20, pierre: 16 }, nom: 'École' },
   atelier: { w: 2, h: 2, pv: 120, cout: { bois: 14, pierre: 24, fer: 8 }, nom: 'Atelier à vapeur' },
+  geole: { w: 2, h: 1, pv: 90, cout: { bois: 9 }, noms: { humain: 'Geôle', sylvain: 'Enclos de repos', nain: 'Cellule de pierre', orque: 'Cage' } },
   caserne: { w: 2, h: 2, pv: 110, cout: { bois: 26, pierre: 18 }, nom: 'Caserne' },
   port: { w: 2, h: 2, pv: 80, cout: { bois: 34 }, nom: 'Chantier naval' }
 };

@@ -92,7 +92,7 @@ const Combat = (() => {
 
   // Ose-t-on se battre ? Le métier et le caractère d'abord, puis l'expérience, puis le nombre d'en face
   function ose(h, menace) {
-    if (!estAdulte(h) || estVieux(h)) return false;
+    if (!estAdulte(h) || estVieux(h) || h.captif) return false;
     const enrage = h.enrage && h.enrage > G.temps;
     if (enrage) return true;
     if (h.pv < h.pvMax * seuilRepli(h) && !h.heros) return false;
@@ -100,6 +100,7 @@ const Combat = (() => {
     if (menace.race && Esprit.jurePaix(h)) return false;
     const metier = h.metier === 'soldat' || h.metier === 'chasseur' || h.heros;
     const cran = metier || h.race === 'orque' || ((aTrait(h, 'courageux') || aTrait(h, 'bagarreur')) && !aTrait(h, 'peureux')) || val(h, 'sangfroid') > (aTrait(h, 'peureux') ? 45 : 32);
+    if (menace.race && !cran && h.vil && M.terr[caseDe(h.x, h.y)] === h.vil && !aTrait(h, 'peureux') && (h.id * 37 % 100) / 100 < cultureDe(h).milice) return true; // on défend sa maison, même sans savoir s'y prendre
     if (menace.esp !== 'zombie') return cran;
     // face aux morts : on compte les siens et les leurs ; on ne laisse pas un petit derrière soi
     let eux = 0, nous = 0, petit = false;

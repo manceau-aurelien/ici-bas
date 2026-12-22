@@ -32,6 +32,10 @@ const Recits = (() => {
     if (t === 'eteindre') return choisir(['De l\'eau. Vite, de l\'eau.', 'Pas les maisons. Pas les maisons.']);
     if (h.tenu) return choisir(['JE VOLE !', 'Je vois ma maison d\'ici !', 'Pose-moi. Pose-moi. Doucement.', 'Personne ne me croira.']);
     if (t === 'ecouteCiel') return choisir(['C\'est à moi que ça parle ?', 'Je ne rêve pas. Je ne rêve pas.', 'Dire quelque chose d\'intelligent. Vite.']);
+    if (h.captif) p(16, `${h.captif.orig.nomVil || 'Chez moi'}. Je dis le nom tout bas, pour ne pas l'oublier.`, 'Un pas. Deux pas. Le garde regarde ailleurs.', 'Ils ont mis moins de temps à m\'attacher que moi à lacer mes chaussures.', h.captif.bon > 1 ? 'Il y en a qui sont gentils, ici. C\'est plus compliqué que prévu.' : 'Personne ne m\'a demandé mon nom.', CULTURES[(G.vils.get(h.captif.vil) || h).race].sort === 'arene' ? 'Dans l\'arène, on sort par deux portes. Je connais la bonne.' : null);
+    else for (const id of [h.conjoint, h.pere, h.mere, ...h.enfants]) { const u = G.habs.get(id); if (u && u.captif) { p(9, `Est-ce que ${u.prenom} mange à sa faim, là-bas ?`, `J'ai encore mis le bol ${de_(u.prenom)}.`); break; } }
+    if (Peuples.PENSEES[h.race] && !enfant) p(1.8, ...Peuples.PENSEES[h.race]);
+    if (v && v.joug) p(3, 'On travaille pour des gens qui ne savent pas dire le nom du village.', 'Un jour, ce drapeau aura froid, tout seul par terre.');
     if (h.faim > 0.8) p(9, 'J\'ai si faim que je mangerais mes chaussures.', 'Manger. Après, je réfléchirai.', 'Mon ventre parle plus fort que moi.');
     if (h.infecte) { const f = 1 - h.infecte.t / h.infecte.d; p(16, ...(f < 0.38 ? ['Ce n\'est qu\'une morsure. Une petite.', 'Ça ne saigne presque plus. C\'est bon signe. C\'est forcément bon signe.', 'Personne n\'a vu. Je crois.'] : f < 0.75 ? [h.infecte.etat === 'cache' ? 'Tirer sur la manche. Sourire. Ne pas trembler.' : 'Ils me regardent comme si j\'étais déjà parti' + E(h) + '.', 'J\'ai froid jusque dans les dents.', 'Et si j\'étais celui qui guérit ?'] : ['J\'ai faim. Mais pas de pain.', 'Leurs voix sont loin. Leur odeur est tout près.', 'Je m\'appelle ' + h.prenom + '. Je m\'appelle ' + h.prenom + '. Je m\'appelle…'])); }
     else if (h.malade > 0) p(9, 'Tout tourne.', 'Et si je ne guérissais pas ?', 'Il ne faut pas que les petits voient que je tremble.', 'J\'ai froid et j\'ai chaud. Il faudrait choisir.');
@@ -98,6 +102,7 @@ const Recits = (() => {
     const poli = h.race === 'orque' ? 'Toi, là-haut.' : h.race === 'nain' ? 'Ô Forgeron.' : h.ame.voix ? 'C\'est encore moi.' : `${nom}…`;
     return `${poli} ` + varie('pri' + type + (type === 'guerison' && c === h), {
       guerison: c && c !== h ? [`Prends ma force, mais laisse ${cp} guérir.`, `Je ferai ce que tu veux. Sauve ${cp}.`, `${cp} n'a rien fait de mal. S'il te plaît.`] : ['J\'ai mal. Aide-moi.', 'Je ne veux pas mourir cette année.', 'Encore un printemps. Un seul.'],
+      liberte: c && c !== h ? [`Rends-nous ${cp}. Il reste du pain.`, `${cp} est là-bas, les mains liées. Toi, tu peux.`, `Fais que ${cp} revoie la maison.`] : ['Mes mains sont liées. Pas les tiennes.', 'Je veux juste revoir ma porte.', 'Si tu ouvres cette cage, je ne demanderai plus rien. Enfin, presque plus.'],
       pluie: ['La terre a soif. Et nous aussi.', 'Un peu d\'eau. Juste un nuage.', 'Les blés se couchent. Fais pleuvoir.'],
       nourriture: ['Les petits ont faim.', 'Le grenier est vide. Je ne sais plus quoi leur dire.', 'Du pain. Même dur.'],
       amour: ['Je n\'en peux plus de manger seul' + E(h) + '.', 'Fais que quelqu\'un me regarde.', 'Il doit bien y avoir une personne pour moi.'],

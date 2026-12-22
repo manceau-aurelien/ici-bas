@@ -166,6 +166,8 @@ const Jeu = (() => {
   // --- souris ---
   function brancherSouris() {
     ecran.addEventListener('contextmenu', e => e.preventDefault());
+    // clic droit sur les barres ou le panneau du personnage : le même effet que sur la carte
+    for (const id of ['bas', 'createur', 'combien']) { const z = document.getElementById(id); if (z) z.addEventListener('contextmenu', e => { if (e.target.tagName === 'INPUT') return; e.preventDefault(); Interface.relacherPouvoir(); }); }
     ecran.addEventListener('wheel', e => {
       e.preventDefault();
       if (Vie.flane.actif) Interface.flaner(false);
@@ -223,6 +225,7 @@ const Jeu = (() => {
       if (!souris.bas) return;
       souris.bas = false;
       if (Pouvoirs.tenu) Pouvoirs.lacher();
+      if (enJeu && souris.bouton === 2 && !souris.glisse) Interface.relacherPouvoir(); // un clic droit sans glisser : on lâche le pouvoir
       if (enJeu && souris.bouton === 0 && !souris.glisse && Pouvoirs.actif === 'inspecter') {
         const cible = Rendu.trouverSous(e.clientX, e.clientY);
         if (cible) { Interface.ouvrir({ type: cible.type, id: cible.o.id }, false); Son.jouer('clic'); }
@@ -291,12 +294,13 @@ const Jeu = (() => {
       const k = e.key.toLowerCase();
       touches.add(k);
       if (k === ' ') { e.preventDefault(); regler(vitesse === 0 ? vitesseAvantPause : 0); }
-      else if (k === '1') regler(1); else if (k === '2') regler(3); else if (k === '3') regler(10); else if (k === '4') regler(30);
+      else if (k === '0' || k === 'à') regler(0.5); else if (k === '1' || k === '&') regler(1); else if (k === '2' || k === 'é') regler(3); else if (k === '3' || k === '"') regler(10); else if (k === '4' || k === '\'') regler(30);
       else if (k === 'escape' && Vie.flane.actif) Interface.flaner(false);
       else if (k === 'v') Interface.flaner(!Vie.flane.actif);
       else if (k === 'p') Interface.basculerFenetre('prieres');
       else if (k === 'e') Interface.basculerFenetre('evolution');
       else if (k === 'k') Interface.basculerFenetre('combattants');
+      else if (k === 'r') Interface.basculerFenetre('dirigeants');
       else if ((k === 'enter' || k === 't') && Interface.fiche && Interface.fiche.type === 'hab') { e.preventDefault(); Interface.parlerFiche(); }
       else if (k === 'escape') { Interface.choisirPouvoir('inspecter'); Interface.fermerFiche(); Interface.fermerFenetre(); Rendu.cam.suivre = 0; }
       else if (k === '+' || k === '=') Rendu.cam.zc *= 1.25;

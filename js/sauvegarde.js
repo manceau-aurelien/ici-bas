@@ -56,7 +56,7 @@ const Sauvegarde = (() => {
       mortsVils: G.mortsVils,
       feux: [...G.feux.entries()],
       bateaux: [], groupes: [...G.groupes.values()].filter(g => !g.bateau),
-      chronique: G.chronique, stats: G.stats, meteo: G.meteo, benedictions: G.benedictions, regles: G.regles,
+      chronique: G.chronique, stats: G.stats, meteo: G.meteo, benedictions: G.benedictions, regles: G.regles, guerresPassees: G.guerresPassees || [],
       vie: G.vie, favoris: [...G.favoris], versionTerritoire: G.versionTerritoire || 0,
       camera: { x: Rendu.cam.x, y: Rendu.cam.y, z: Rendu.cam.zc }
     };
@@ -85,7 +85,7 @@ const Sauvegarde = (() => {
     for (const [i, f] of e.feux) G.feux.set(i, f);
     for (const g of e.groupes || []) G.groupes.set(g.id, g);
     G.chronique = e.chronique || []; G.stats = e.stats || G.stats; G.meteo = e.meteo || G.meteo; G.benedictions = e.benedictions || [];
-    G.regles = e.regles || { voyageurs: true };
+    G.regles = e.regles || { voyageurs: true }; G.guerresPassees = e.guerresPassees || [];
     G.favoris = new Set(e.favoris || []);
     G.versionTerritoire = (e.versionTerritoire || 0) + 1;
     G.camera = e.camera;

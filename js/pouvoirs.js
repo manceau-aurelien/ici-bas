@@ -23,10 +23,10 @@ const POUVOIRS = [
   { id: 'foret', cat: 'terre', nom: 'Forêt', ic: '🌳', desc: 'Fait pousser des arbres.', pinceau: true },
   { id: 'prairie', cat: 'terre', nom: 'Prairie fleurie', ic: '🌼', desc: 'Rend la terre plus verte et plus fertile, fait pousser des buissons à baies.', pinceau: true },
 
-  { id: 'humain', cat: 'vie', nom: 'Humains', ic: '🧑', desc: 'Polyvalents et bons fermiers. Ils bâtissent des villages, puis des châteaux.', race: true },
-  { id: 'sylvain', cat: 'vie', nom: 'Sylvains', ic: '🧝', desc: 'Peuple des forêts : vivent très longtemps, ont peu d\'enfants, replantent chaque arbre coupé. Excellents archers.', race: true },
-  { id: 'nain', cat: 'vie', nom: 'Nains', ic: '🧔', desc: 'Petits et solides, aiment les collines et les mines. Patients et rancuniers.', race: true },
-  { id: 'orque', cat: 'vie', nom: 'Orques', ic: '👹', desc: 'Nombreux et belliqueux : ils vivent vite et grandissent vite.', race: true },
+  { id: 'humain', cat: 'vie', nom: 'Humains', ic: '🧑', desc: 'Ambitieux et bavards : bons fermiers, vite alliés, vite envieux du champ d\'à côté.', race: true },
+  { id: 'sylvain', cat: 'vie', nom: 'Sylvains', ic: '🧝', desc: 'Pacifiques et rêveurs : longue vie, peu d\'enfants, excellents archers. Ils relâchent leurs prisonniers.', race: true },
+  { id: 'nain', cat: 'vie', nom: 'Nains', ic: '🧔', desc: 'Travailleurs, têtus et rancuniers. Ils aiment les collines et n\'oublient aucun affront.', race: true },
+  { id: 'orque', cat: 'vie', nom: 'Orques', ic: '👹', desc: 'Belliqueux : ils vivent vite, grandissent vite, et font la guerre à tout ce qui n\'est pas orque.', race: true },
 
   { id: 'personnage', cat: 'vie', nom: 'Personnage', ic: '✍️', desc: 'Compose quelqu\'un toi-même (peuple, âge, nom, caractère, passé), puis clique sur la terre pour l\'y faire naître.', race: true },
 
@@ -42,6 +42,7 @@ const POUVOIRS = [
   { id: 'guerir', cat: 'bienfaits', nom: 'Guérison', ic: '💚', desc: 'Soigne les blessés et les malades.', pinceau: true },
   { id: 'heros', cat: 'bienfaits', nom: 'Héros', ic: '🛡️', desc: 'Clique sur un habitant : il devient un héros, plus fort, et vivra plus longtemps.' },
   { id: 'inspirer', cat: 'bienfaits', nom: 'Inspiration', ic: '💡', desc: 'Clique sur un habitant : une idée lui traverse la tête, et son village avance d\'un bond dans ce qu\'il cherche.' },
+  { id: 'delivrer', cat: 'bienfaits', nom: 'Délivrance', ic: '🗝️', desc: 'Brise les liens des prisonniers touchés : ils rentrent chez eux.', pinceau: true },
   { id: 'concorde', cat: 'bienfaits', nom: 'Concorde', ic: '🕊️', desc: 'Clique sur un village : son royaume fait la paix avec tous ses ennemis.' },
 
   { id: 'foudre', cat: 'calamites', nom: 'Foudre', ic: '⚡', desc: 'Frappe le sol, peut tuer et mettre le feu.' },
@@ -211,6 +212,12 @@ const Pouvoirs = (() => {
         Interface.message(`${h.prenom} pense ${Savoirs.aNom(r.ok, h.race)}.`);
         break;
       }
+      case 'delivrer': {
+        const l = Captifs.liste().filter(h => dist2(h.x, h.y, wx, wy) < rayon * rayon);
+        if (debut && !l.length) { Interface.message(Captifs.liste().length ? 'Aucun prisonnier ici. Cherche l\'icône ⛓️ au-dessus d\'un nom.' : 'Il n\'y a aucun prisonnier en ce moment.'); break; }
+        for (const h of l) { Captifs.liberer(h, 'ciel'); Effets.ajouter('etoiles', h.x, h.y - 0.4, { n: 16, r: 0.5 }); Effets.rayon(h.x, h.y); Son.jouer('benir', h.x, h.y); h.ame.foi = Math.min(100, h.ame.foi + 30); }
+        break;
+      }
       case 'concorde': {
         if (!debut) break;
         const r = royaumeSous(wx, wy, cible);
@@ -358,6 +365,7 @@ const Pouvoirs = (() => {
       if (i >= 0 && marchable(i)) {
         ajouterBio(u, 'A été soulevé' + accordE(u) + ' par une main géante venue du ciel.');
         Ciel.acte('main', u.x, u.y, 5, { qui: u, seul: true });
+        if (u.captif) { const vc = G.vils.get(u.captif.vil); if (!vc || dist2(u.x, u.y, vc.x, vc.y) > (vc.rayon + 2) ** 2) Captifs.liberer(u, 'main'); }
         if (u.ame && !estBebe(u)) { Ame.souvenir(u, 'miracle', 'J\'ai volé dans une main grande comme une maison. J\'ai vu nos toits, tout petits.', 9); Ame.dire(u, choisir(['J\'AI VOLÉ !', 'Encore !', 'Plus jamais ça.', 'Ma maison est toute petite, de là-haut.', 'Quelqu\'un a vu ? QUELQU\'UN A VU ?']), { ton: 'crie' }); if (aTrait(u, 'curieux') || estEnfant(u)) Ame.emouvoir(u, 'joie', 7); }
       }
     }

@@ -24,6 +24,7 @@ const Createur = (() => {
         <div class="cr-noms"><input id="crPrenom" maxlength="18" placeholder="Prénom (au hasard)" value="${ech(c.prenom)}"><input id="crNom" maxlength="22" placeholder="Nom (au hasard)" value="${ech(c.nom)}"></div>
         <button type="button" class="btn" data-de="1">🎲 Autre visage</button></div></div>
       <div class="cr-l"><span>Peuple</span><div>${Object.keys(RACES).map(r => puce('race', r, f ? RACES[r].singF : RACES[r].sing)).join('')}</div></div>
+      <div class="cr-culture">${CULTURES[c.race].ic} ${ech(CULTURES[c.race].txt)}</div>
       <div class="cr-l"><span>Genre</span><div>${puce('sexe', 'f', 'Femme')}${puce('sexe', 'h', 'Homme')}</div></div>
       <div class="cr-l"><span>Âge</span><div>${Object.keys(STADES).map(s => puce('stade', s, s === 'ancien' && f ? 'Ancienne' : STADES[s])).join('')}</div></div>
       <div class="cr-l${c.stade === 'enfant' ? ' cr-gris' : ''}"><span>Passé</span><div>${Object.keys(PASSES).map(p => puce('passe', p, p === 'aguerri' && f ? 'Aguerrie' : p === 'veteran' && f ? 'Vétérane' : PASSES[p][0], PASSES[p][1])).join('')}</div></div>

@@ -13,11 +13,11 @@ const Scenes = (() => {
   const actives = [];
   let compteur = 0;
 
-  const libre = u => !!u && !u.mort && !u.dedans && !u.dansBateau && !u.tenu && !estBebe(u) && !u.groupe && !u.ordre && !u.garde && !u.porte && u.faim < 0.75 && (!u.tache || LIBRES.has(u.tache.type));
+  const libre = u => !!u && !u.mort && !u.captif && !u.escorte && !u.retour && !u.dedans && !u.dansBateau && !u.tenu && !estBebe(u) && !u.groupe && !u.ordre && !u.garde && !u.porte && u.faim < 0.75 && (!u.tache || LIBRES.has(u.tache.type));
   // au travail, on ne se laisse pas déranger trop souvent (sinon les greniers se vident)
   const AU_TRAVAIL = new Set(['couper', 'champ', 'pecher', 'chercherNourriture', 'miner', 'construire', 'patrouiller', 'entrainer', 'sexercer', 'prier']);
   // pour ses propres noces, on lâche tout, même le panier
-  const convocable = u => !!u && !u.mort && !u.dedans && !u.dansBateau && !u.tenu && !u.groupe && !u.ordre && !(u.tache && ['combattre', 'fuir', 'nager', 'eteindre', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau', 'invention', 'ecouteCiel', 'assemblee'].includes(u.tache.type));
+  const convocable = u => !!u && !u.mort && !u.captif && !u.dedans && !u.dansBateau && !u.tenu && !u.groupe && !u.ordre && !(u.tache && ['combattre', 'fuir', 'nager', 'eteindre', 'bagarre', 'noce', 'adieu', 'veillee', 'berceau', 'invention', 'ecouteCiel', 'assemblee'].includes(u.tache.type));
   const oisif = u => !u.tache || !AU_TRAVAIL.has(u.tache.type);
   const derangeable = u => { const d = G.temps - (u._derange || -99); return oisif(u) ? d > 5 || d < 0 : d > JOUR * 1.3 || d < 0; };
   const sceneDe = v => actives.find(s => s.vil === v.id);
@@ -319,9 +319,9 @@ const Scenes = (() => {
   }
 
   // ================= une bagarre =================
-  function bagarre(h, a) {
-    for (const [x, y] of [[h, a], [a, h]]) { finTache(x); x.tache = { type: 'bagarre', t: 0, ami: y.id, premier: x === h }; }
-    aVoir(h.x, h.y, [h.id, a.id], `${h.prenom} et ${a.prenom} se battent comme des chiffonniers.`, 4);
+  function bagarre(h, a, o = {}) { // o.amicale : une lutte entre orques ; o.arene : un prisonnier joue sa liberté
+    for (const [x, y] of [[h, a], [a, h]]) { finTache(x); x.tache = Object.assign({ type: 'bagarre', t: 0, ami: y.id, premier: x === h }, o); }
+    aVoir(h.x, h.y, [h.id, a.id], o.arene ? `${h.prenom} se bat pour sa liberté.` : o.amicale ? `${h.prenom} et ${a.prenom} luttent, pour le plaisir.` : `${h.prenom} et ${a.prenom} se battent comme des chiffonniers.`, o.arene ? 9 : 4);
     let n = 0;
     Spatial.autour(h.x, h.y, 7, u => { if (n < 7 && u.race && u !== h && u !== a && libre(u)) { n++; finTache(u); const an = alea() * Math.PI * 2; u.tache = { type: 'attrouper', t: 0, x: h.x, y: h.y, px: h.x + Math.cos(an) * hasard(1.1, 1.5), py: h.y + 0.1 + Math.sin(an) * hasard(0.7, 1), duree: 6.5 }; } });
   }
@@ -537,8 +537,11 @@ Object.assign(TACHES, {
       if (chance(dt * 0.5)) Ame.dire(chance(0.5) ? h : a, choisir(['Aïe !', 'Prends ça !', 'Ma dent !', 'Et ça, c\'est pour la soupe !', 'Tu mords ?!', 'Lâche mes cheveux !']), { ton: 'crie', d: 1.4 });
       if (t.t > 4.8) {
         // ça se termine
-        const perdant = forceAttaque(h) < forceAttaque(a) ? h : a, gagnant = perdant === h ? a : h;
+        const nus = u => (RACES[u.race].force * 0.4 + 2.6) * Combat.degats(u) * hasard(0.55, 1.45) * (aTrait(u, 'robuste') ? 1.1 : 1), poids = t.arene || t.amicale ? nus : forceAttaque;
+        const perdant = poids(h) < poids(a) ? h : a, gagnant = perdant === h ? a : h;
         for (const x of [h, a]) { Combat.apprendre(x, 'melee', x === gagnant ? 1.6 : 1, 28); Combat.apprendre(x, 'garde', 1, 28); x.pv = Math.max(Math.min(x.pv, x.pvMax * 0.3), x.pv - (x === perdant ? 5 : 2)); x.oeil = G.temps + JOUR * (x === perdant ? 2 : 0.7); }
+        if (t.arene) { finTache(a); finTache(h); Captifs.finArene(gagnant, perdant); return false; }
+        if (t.amicale) { finTache(a); finTache(h); perdant.oeil = 0; for (const [x, y] of [[h, a], [a, h]]) { Ame.attacher(x, y, 7); Ame.geste(x, 'rire', 2.2); Ame.emouvoir(x, 'joie', 6); } Ame.dire(gagnant, choisir(['HA ! Encore !', 'Tu tapes comme ma tante. Elle tape bien.', 'Bien. Demain, avec les dents.']), { ton: 'crie' }); return false; }
         Recits.courir('bagarre', perdant, gagnant);
         ajouterBio(perdant, `A pris une raclée ${de_(nomComplet(gagnant))}. Œil au beurre noir.`);
         Ame.souvenir(perdant, 'dispute', `${gagnant.prenom} m'a mis un œil au beurre noir.`, -6, { qui: gagnant.id });

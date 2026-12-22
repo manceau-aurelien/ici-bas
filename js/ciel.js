@@ -94,10 +94,11 @@ const Ciel = (() => {
   }
 
   // ---------- les prières ----------
-  const ICONE = { guerison: '💚', pluie: '🌧️', nourriture: '🍞', amour: '❤️', enfant: '👶', paix: '🕊️', feu: '🔥', mort: '🕯️', signe: '✨', merci: '🌼' };
+  const ICONE = { guerison: '💚', pluie: '🌧️', nourriture: '🍞', amour: '❤️', enfant: '👶', paix: '🕊️', feu: '🔥', mort: '🕯️', signe: '✨', merci: '🌼', liberte: '🗝️' };
   function besoin(h) {
     const v = villageDe(h), S = [], p = (t, w, c) => S.push([{ type: t, cible: c }, w]);
     if (v && v.feux > 1) p('feu', 40);
+    if (h.captif) p('liberte', 60, h); else for (const id of [h.conjoint, h.pere, h.mere, ...h.enfants]) { const u = G.habs.get(id); if (u && u.captif) { p('liberte', 45, u); break; } }
     if (h.malade > 0 || h.pv < h.pvMax * 0.45) p('guerison', 25, h);
     for (const id of [h.conjoint, ...h.enfants]) { const u = G.habs.get(id); if (u && (u.malade > 0 || u.pv < u.pvMax * 0.45)) { p('guerison', 40, u); break; } }
     if (v && v.res.nourriture < v.membres.size * 0.5) p('nourriture', 14);
@@ -127,6 +128,7 @@ const Ciel = (() => {
     switch (p.type) {
       case 'guerison': return c && !c.malade && c.pv > c.pvMax * 0.7;
       case 'pluie': return G.meteo.pluie > 0.25;
+      case 'liberte': return c && !c.captif;
       case 'nourriture': return v && v.res.nourriture > v.membres.size * 1.6;
       case 'amour': return !!h.conjoint;
       case 'enfant': return h.enfants.length > p.n0;
@@ -171,6 +173,7 @@ const Ciel = (() => {
     let ok = true, txt = '';
     switch (p.type) {
       case 'guerison': { const c = G.habs.get(p.cible); if (!c) return false; Zombies.guerir(c); c.malade = 0; c.pv = c.pvMax; ajouterBio(c, `A été guéri${accordE(c)} : ${c === h ? 'quelqu\'un, là-haut, l\'a entendu' + accordE(c) : h.prenom + ' avait prié'}.`); Effets.ajouter('etoiles', c.x, c.y - 0.4, { n: 20, r: 0.5 }); Effets.rayon(c.x, c.y); if (c !== h) Ame.souvenir(c, 'miracle', `${h.prenom} a prié pour moi, et j'ai guéri.`, 9, { qui: h.id }); if (c !== h) Ame.attacher(c, h, 20); break; }
+      case 'liberte': { const c = G.habs.get(p.cible); if (!c || !c.captif) return false; Captifs.liberer(c, 'ciel'); Effets.rayon(c.x, c.y); break; }
       case 'pluie': G.meteo.pluieVoulue = 1; G.meteo.pluie = Math.max(G.meteo.pluie, 0.3); G.meteo.prochainChangement = JOUR * 0.6; break;
       case 'nourriture': if (v) { v.res.nourriture += 40 + v.membres.size * 2; Effets.ajouter('etoiles', v.x, v.y, { n: 30, r: 2 }); } break;
       case 'feu': for (const f of [...G.feux.keys()]) if (!v || M.terr[f] === v.id) G.feux.delete(f); G.meteo.pluie = Math.max(G.meteo.pluie, 0.5); break;

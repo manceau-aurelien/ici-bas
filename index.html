@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ici-Bas · un petit monde à regarder vivre</title>
 <link rel="icon" href="icone.svg">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <canvas id="ecran"></canvas>
@@ -15,6 +15,7 @@
   <div class="bloc titre"><span class="logo">Ici-Bas</span><span id="date">An 1 · Printemps</span><span id="heure"></span></div>
   <div class="bloc vitesses" id="vitesses">
     <button data-v="0" title="Pause (Espace)">⏸</button>
+    <button data-v="0.5" title="Au ralenti : moitié moins vite, pour suivre un combat (0)">½</button>
     <button data-v="1" title="Vitesse normale (1)">▶</button>
     <button data-v="3" title="×3 (2)">▶▶</button>
     <button data-v="10" title="×10 (3)">⏩</button>
@@ -26,13 +27,16 @@
     <button data-fen="prieres" title="Les prières qu'on t'adresse (P)">🙏<span>Prières</span><b id="nbPrieres" class="cache"></b></button>
     <button data-fen="evolution" title="L'évolution des villages : savoirs, armes, murs, album (E)">💡<span>Évolution</span></button>
     <button data-fen="chronique" title="Chronique du monde">📜<span>Chronique</span></button>
-    <button data-fen="royaumes" title="Royaumes">👑<span>Royaumes</span></button>
+    <button data-fen="dirigeants" title="Les dirigeants : qui règne, qui gagne, qui domine qui (R)">👑<span>Dirigeants</span></button>
     <button data-fen="combattants" title="Les combattants : qui sait se battre, et qui apprend (K)">⚔️<span>Combattants</span></button>
     <button data-fen="favoris" title="Tes favoris">⭐<span>Favoris</span></button>
     <button data-fen="courbes" title="Courbes de population">📈<span>Courbes</span></button>
     <button data-fen="options" title="Options et sauvegardes">⚙️</button>
   </div>
 </header>
+
+<!-- qui gagne la guerre -->
+<div id="guerres" class="cache"></div>
 
 <!-- annonces -->
 <div id="annonces"></div>
@@ -83,49 +87,52 @@
       </div>
       <button id="btnNouveau" class="grand">Créer un nouveau monde</button>
     </div>
-    <p class="astuce">Molette : zoom · Clic droit ou glisser : se déplacer · Espace : pause · V : flâner · Entrée : parler à la personne choisie</p>
+    <p class="astuce">Molette : zoom · Glisser : se déplacer · Clic droit : relâcher le pouvoir · Espace : pause · 0 : ralenti · V : flâner · Entrée : parler à la personne choisie</p>
   </div>
 </div>
 <div id="chargement" class="cache"><div>Le monde se forme…</div></div>
 <input type="file" id="fichierImport" accept=".icibas,.json" class="cache">
 
-<script src="js/outils.js?v=6"></script>
-<script src="js/noms.js?v=6"></script>
-<script src="js/etat.js?v=6"></script>
-<script src="js/monde.js?v=6"></script>
-<script src="js/chemins.js?v=6"></script>
-<script src="js/nature.js?v=6"></script>
-<script src="js/batiments.js?v=6"></script>
-<script src="js/habitants.js?v=6"></script>
-<script src="js/animaux.js?v=6"></script>
-<script src="js/combat.js?v=6"></script>
-<script src="js/zombies.js?v=6"></script>
-<script src="js/villages.js?v=6"></script>
-<script src="js/royaumes.js?v=6"></script>
-<script src="js/ame.js?v=6"></script>
-<script src="js/paroles.js?v=6"></script>
-<script src="js/recits.js?v=6"></script>
-<script src="js/ciel.js?v=6"></script>
-<script src="js/scenes.js?v=6"></script>
-<script src="js/langue.js?v=6"></script>
-<script src="js/esprit.js?v=6"></script>
-<script src="js/actes.js?v=6"></script>
-<script src="js/oreille.js?v=6"></script>
-<script src="js/savoirs.js?v=6"></script>
-<script src="js/defenses.js?v=6"></script>
-<script src="js/simulation.js?v=6"></script>
-<script src="js/pouvoirs.js?v=6"></script>
-<script src="js/dessin-terrain.js?v=6"></script>
-<script src="js/dessin-sprites.js?v=6"></script>
-<script src="js/dessin-ages.js?v=6"></script>
-<script src="js/dessin-persos.js?v=6"></script>
-<script src="js/dessin-vie.js?v=6"></script>
-<script src="js/rendu.js?v=6"></script>
-<script src="js/son.js?v=6"></script>
-<script src="js/sauvegarde.js?v=6"></script>
-<script src="js/fenetre-savoirs.js?v=6"></script>
-<script src="js/createur.js?v=6"></script>
-<script src="js/interface.js?v=6"></script>
-<script src="js/jeu.js?v=6"></script>
+<script src="js/outils.js?v=7"></script>
+<script src="js/noms.js?v=7"></script>
+<script src="js/etat.js?v=7"></script>
+<script src="js/monde.js?v=7"></script>
+<script src="js/chemins.js?v=7"></script>
+<script src="js/nature.js?v=7"></script>
+<script src="js/batiments.js?v=7"></script>
+<script src="js/habitants.js?v=7"></script>
+<script src="js/animaux.js?v=7"></script>
+<script src="js/combat.js?v=7"></script>
+<script src="js/zombies.js?v=7"></script>
+<script src="js/peuples.js?v=7"></script>
+<script src="js/captifs.js?v=7"></script>
+<script src="js/villages.js?v=7"></script>
+<script src="js/royaumes.js?v=7"></script>
+<script src="js/ame.js?v=7"></script>
+<script src="js/paroles.js?v=7"></script>
+<script src="js/recits.js?v=7"></script>
+<script src="js/ciel.js?v=7"></script>
+<script src="js/scenes.js?v=7"></script>
+<script src="js/langue.js?v=7"></script>
+<script src="js/esprit.js?v=7"></script>
+<script src="js/actes.js?v=7"></script>
+<script src="js/oreille.js?v=7"></script>
+<script src="js/savoirs.js?v=7"></script>
+<script src="js/defenses.js?v=7"></script>
+<script src="js/simulation.js?v=7"></script>
+<script src="js/pouvoirs.js?v=7"></script>
+<script src="js/dessin-terrain.js?v=7"></script>
+<script src="js/dessin-sprites.js?v=7"></script>
+<script src="js/dessin-ages.js?v=7"></script>
+<script src="js/dessin-persos.js?v=7"></script>
+<script src="js/dessin-vie.js?v=7"></script>
+<script src="js/rendu.js?v=7"></script>
+<script src="js/son.js?v=7"></script>
+<script src="js/sauvegarde.js?v=7"></script>
+<script src="js/fenetre-savoirs.js?v=7"></script>
+<script src="js/createur.js?v=7"></script>
+<script src="js/fenetre-dirigeants.js?v=7"></script>
+<script src="js/interface.js?v=7"></script>
+<script src="js/jeu.js?v=7"></script>
 </body>
 </html>

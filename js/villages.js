@@ -205,7 +205,7 @@ function fonderDepuisGroupe(g, chef) {
 function envoyerColons(v) {
   const membres = [...v.membres].map(id => G.habs.get(id)).filter(Boolean);
   // un jeune couple, ses enfants, et un ou deux célibataires
-  const couples = membres.filter(h => h.conjoint && h.sexe === 'f' && estAdulte(h) && !estVieux(h) && h.id !== v.chef && G.habs.get(h.conjoint) && G.habs.get(h.conjoint).id !== v.chef)
+  const couples = membres.filter(h => h.conjoint && h.sexe === 'f' && estAdulte(h) && !estVieux(h) && h.id !== v.chef && G.habs.get(h.conjoint) && G.habs.get(h.conjoint).vil === v.id && G.habs.get(h.conjoint).id !== v.chef)
     .sort((a, b) => age(a) - age(b));
   if (!couples.length) return false;
   const f = couples[0], m = G.habs.get(f.conjoint);
@@ -374,6 +374,7 @@ function majVillage(v) {
   if (v.tMetiers <= 0) { v.tMetiers = 4; repartirMetiers(v, adultes); }
   // ce qu'ils inventent, ce qu'ils forgent, comment ils se protègent
   Zombies.veiller(v, membres);
+  Captifs.majVillage(v, membres);
   Savoirs.majVillage(v, membres, adultes);
   Equipement.majVillage(v);
   Defenses.majVillage(v, membres);
@@ -426,7 +427,7 @@ function secourir(v, pop) {
   for (const w of G.vils.values()) {
     if (w === v) continue;
     const o = G.roys.get(w.roy), d = dist(w.x, w.y, v.x, v.y), trop = w.res.nourriture - w.membres.size * 2.2;
-    if (trop < 8 || d > 70 || (r && o && (enGuerre(r, o) || (o !== r && (o.relations[r.id] || 0) < -25)))) continue;
+    if (trop < 8 || d > 70 || (r && o && (enGuerre(r, o) || (o !== r && !lies(r, o) && (o.relations[r.id] || 0) < -25)))) continue; // un seigneur nourrit ceux qui lui paient tribut
     const s = Math.min(trop, 60) - d * 0.5 + (o === r ? 40 : 0);
     if (s > m || !best) { m = s; best = w; }
   }
@@ -584,14 +585,20 @@ function planifier(v, membres, adultes) {
     if (!e) { if (type === 'maison') v.echecsMaison++; return false; }
     payer(v, cout);
     const b = poserBatiment(v, type, e);
-    if (['grenier', 'mine', 'forge', 'temple', 'caserne', 'port', 'moulin', 'ecole', 'atelier'].includes(type)) v[type] = b.id;
+    if (['grenier', 'mine', 'forge', 'temple', 'caserne', 'port', 'moulin', 'ecole', 'atelier', 'geole'].includes(type)) v[type] = b.id;
     if (type === 'maison') v.echecsMaison = 0;
     return true;
   };
   const existe = t => { const b = G.bats.get(v[t]); return b && G.bats.has(b.id); };
+  // le cœur du village a brûlé ou s'est écroulé : on le relève avant tout le reste
+  if (!existe('centre')) {
+    const cx = Math.round(v.x - 1), cy = Math.round(v.y - 1), j = emplacementValide('centre', cx, cy, null) ? { x: cx, y: cy } : (() => { for (let k = 0; k < 40; k++) { const x = cx + hasardEntier(-3, 3), y = cy + hasardEntier(-3, 3); if (emplacementValide('centre', x, y, null)) return { x, y }; } return null; })();
+    if (j) { const c = creerBatiment('centre', v, j.x, j.y, v.niveau, false); c.prog = 0.1; v.centre = c.id; if (pop >= 4) noter(`À ${v.nom}, on relève le cœur du village.`, { type: 'divers', x: v.x, y: v.y }); return; }
+  }
   const maxPop = 34 + v.niveau * 5 + Savoirs.age(v) * 3;
   // une maison s'il en faut
   if ((v.sansLogis > 0 || v.placesLibres < 2) && pop < maxPop + 6) { if (a('maison')) return; }
+  if (v.nbCaptifs > 0 && !existe('geole') && a('geole')) return;
   if (pop >= 6 && !existe('grenier') && a('grenier')) return;
   if (pop >= 5 && !v.bats.some(id => G.bats.get(id)?.type === 'ponton')) {
     let eau = false;
@@ -680,7 +687,7 @@ function repartirMetiers(v, adultes) {
   const voulu = {};
   const pop = v.membres.size;
   voulu.soldat = pop >= 7 ? Math.max(1, Math.round(n * (guerre ? (v.voie === 'foyer' ? 0.28 : 0.35) : v.voie === 'lame' ? 0.26 : v.voie === 'bouclier' ? 0.2 : 0.1) * (v.race === 'orque' ? 1.2 : 1))) : 0;
-  voulu.soldat = Math.min(n, Math.max(voulu.soldat, Zombies.renfort(v, n)));
+  voulu.soldat = Math.min(n, Math.max(voulu.soldat, Zombies.renfort(v, n), Math.ceil((v.nbCaptifs || 0) / 4))); // il faut bien garder les prisonniers
   const chantiers = v.bats.filter(id => { const b = G.bats.get(id); return b && b.prog < 1; }).length;
   const mur = Defenses.aFaire(v);
   voulu.batisseur = chantiers ? Math.min(4, 1 + Math.floor(n / 8)) : (n >= 10 || mur ? 1 : 0);
@@ -693,7 +700,7 @@ function repartirMetiers(v, adultes) {
   let reste = n - voulu.soldat - voulu.batisseur - voulu.forgeron - voulu.pretre - voulu.mineur;
   const famine = v.res.nourriture < pop * 1.5;
   const besoinBois = famine ? (v.res.bois < 10 ? 0.1 : 0) : v.res.bois < 20 + pop ? 0.35 : v.res.bois < 60 + pop * 2 ? 0.2 : 0.08;
-  if (famine) { voulu.mineur = 0; voulu.batisseur = Math.min(voulu.batisseur, 1); voulu.soldat = Math.min(voulu.soldat, guerre ? voulu.soldat : 1); reste = n - voulu.soldat - voulu.batisseur - voulu.forgeron - voulu.pretre; }
+  if (famine) { voulu.mineur = 0; voulu.batisseur = Math.min(voulu.batisseur, 1); voulu.soldat = Math.min(voulu.soldat, guerre ? voulu.soldat : 1); if (n < 7) { voulu.forgeron = voulu.pretre = voulu.batisseur = 0; if (!guerre) voulu.soldat = 0; } reste = n - voulu.soldat - voulu.batisseur - voulu.forgeron - voulu.pretre; } // à quelques-uns, tout le monde cherche à manger
   let vivres = Math.max(1, reste - (famine ? Math.round(reste * besoinBois) : Math.max(n >= 3 ? 1 : 0, Math.round(reste * besoinBois))));
   const champsOk = v.champs.length;
   voulu.fermier = Math.min(Math.ceil(champsOk / 5), Math.round(vivres * 0.6));

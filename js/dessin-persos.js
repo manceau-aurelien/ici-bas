@@ -48,6 +48,7 @@ const Persos = (() => {
       case 'joue': { const c = Math.sin(T * 6 + h.id); p.y = -Math.abs(c) * 3; p.bA = -2.4; p.bB = -2.2; break; }
       case 'prie': p.genou = true; p.bA = -1.2; p.bB = -1.1; p.teteBas = 0.25; break;
       case 'pleure': p.bA = -2.3; p.bB = 0.2; p.teteBas = 0.35; p.y = Math.sin(T * 8) * 0.4; break;
+      case 'lie': p.bA = -0.85 + Math.sin(ph) * 0.04; p.bB = -0.78; p.teteBas = 0.26; p.rot = 0.04; break; // les mains liées devant soi
       case 'mort': { // un mort debout : bras tendus, tête de travers, une jambe qui traîne
         const s = Math.sin(ph * 0.8 + h.id); p.bA = -1.45 + Math.sin(T * 1.7 + h.id) * 0.13; p.bB = -1.22 + Math.cos(T * 1.3 + h.id) * 0.13; p.rot = 0.09 + Math.sin(T * 1.1 + h.id) * 0.05; p.teteBas = 0.16 + Math.sin(T * 0.8 + h.id * 2) * 0.16;
         if (h.marche) { p.jA = s * 0.42; p.jB = -0.15 - Math.max(0, s) * 0.2; p.y = -Math.abs(Math.cos(ph * 0.8)) * 0.9; } else { p.jA = 0.08; p.jB = -0.12; } break; }
@@ -128,6 +129,7 @@ const Persos = (() => {
   }
 
   function outilDeMetier(h) {
+    if (h.captif) return null;
     if (h.metier === 'soldat' && h.eq && h.eq.arme) return h.eq.arme.t;
     switch (h.metier) {
       case 'bucheron': return 'hache';
@@ -268,7 +270,7 @@ const Persos = (() => {
     ctx.translate(0, p.y);
     ctx.rotate(p.rot + (vieux && !p.couche ? 0.08 : 0));
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const habit = h.app.habit;
+    const habit = h.captif ? '#a08a66' : h.app.habit; // la tunique de toile des prisonniers
     const peau = h.app.peau;
     const cheveux = couleurCheveux(h, a);
     const habitS = assombrir(habit, 0.25);
@@ -441,6 +443,11 @@ const Persos = (() => {
     if (outil === 'torche') bA = -1.2;
     if (h.porte && h.porte.res === 'bois') bA = -2.6;
     const main = bras(ctx, 1, epaule + 1.5, bA, haut * 0.72, habit, peau, epa);
+    if (h.captif && !p.nage) { // les fers aux poignets, et la chaîne qui les relie
+      const m2 = [-1 + Math.sin(-p.bB) * haut * 0.72, epaule + 1.5 + Math.cos(p.bB) * haut * 0.72];
+      ctx.strokeStyle = '#3e4148'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(main[0], main[1]); ctx.quadraticCurveTo((main[0] + m2[0]) / 2, Math.max(main[1], m2[1]) + 5, m2[0], m2[1]); ctx.stroke();
+      ctx.fillStyle = '#8f949e'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 0.8; for (const q of [main, m2]) { ctx.beginPath(); ctx.arc(q[0], q[1], 2.5, 0, 7); ctx.fill(); ctx.stroke(); }
+    }
     if (h.infecte && !p.nage) { const f = 0.45; ctx.fillStyle = '#efe6d2'; ctx.strokeStyle = TRAIT; ctx.lineWidth = 0.7; ctx.save(); ctx.translate(1 + (main[0] - 1) * f, epaule + 1.5 + (main[1] - epaule - 1.5) * f); ctx.rotate(-Math.atan2(main[0] - 1, main[1] - epaule - 1.5)); ctx.fillRect(-2.6, -2, 5.2, 4); ctx.strokeRect(-2.6, -2, 5.2, 4); ctx.fillStyle = '#b03a30'; ctx.beginPath(); ctx.arc(0.3, 0, 1.2, 0, 7); ctx.fill(); ctx.restore(); }
     if (outil && !p.couche) {
       ctx.save(); ctx.translate(main[0], main[1]);
@@ -518,6 +525,7 @@ const Persos = (() => {
   }
 
   function dessinerChapeau(ctx, h, r, ty, coulRoy, o) {
+    if (h.captif) return; // un prisonnier n'a plus ni chapeau de métier ni couronne
     ctx.strokeStyle = TRAIT; ctx.lineWidth = 1.3;
     if (o.couronne) {
       ctx.fillStyle = '#f2c93a';

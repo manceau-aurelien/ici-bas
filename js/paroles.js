@@ -487,6 +487,25 @@ const Paroles = (() => {
       if (u === a) return conv('invention', '💡', `${h.prenom} interroge ${a.prenom} sur son invention`, varie('inv2', [[`Comment ça t'est venu, ${n} ?`, '[hausse]Je cherchais ma chaussure.', '[/emerveille]Cherche plus souvent.'], ['[/emerveille]Et maintenant, tu vas inventer quoi ?', '[rire]Une sieste.'], [`Avant toi, on faisait comment ?`, 'Mal. Mais on ne le savait pas.']]));
       return conv('invention', '💡', `parlent ${Savoirs.deNom(s, v.race)}`, varie('inv3', [[`Tu as vu ${n} ?`, 'Vu, oui. Compris, non.'], [`${maj(p)} a encore trouvé quelque chose.`, '[/peur]C\'est dangereux ?', `C'est ${n}.`, estVieux(a) ? '[bras]De mon temps, on s\'en passait.' : '[/joie]Il faut que je voie ça.'], ['Tout change si vite.', '[oui]Hier encore, on tapait sur des cailloux.', '[rire]Tu tapes encore sur des cailloux.'], [`${maj(n)}, tu crois que ça durera ?`, '[hausse]On a dit pareil du feu.'], aTrait(a, 'grincheux') ? [`Avec ${n}, on va gagner du temps.`, '[bras]Pour faire quoi ?', '…'] : null]));
     },
+    peuple(h, a) { // ce qui ne se dit que chez eux
+      if (h.race !== a.race) return null; const o = Peuples.DITS[h.race]; return o ? conv('peuple', CULTURES[h.race].ic, `${h.prenom} et ${a.prenom} parlent comme des ${RACES[h.race].nom}`, varie('peu' + h.race, o)) : null;
+    },
+    captifs(h, a) {
+      const v = villageDe(h); if (!v || !v.nbCaptifs) return null; const c = choisir(Captifs.de(v)), p = c.prenom;
+      return conv('captifs', '⛓️', `parlent ${G_(c, 'du prisonnier', 'de la prisonnière')}`, varie('cap', [
+        h.race === 'orque' ? [`${p} casse plus de pierres que toi.`, '[/colere]Répète.', '[rire]J\'ai compté.'] : [`Tu as vu comment ${p} nous regarde ?`, '[/tristesse]Comme moi, si j\'étais là-bas.'],
+        [`${p} chante, le soir.`, 'Quoi ?', '[tete]Je ne comprends pas les mots. Mais j\'ai arrêté de faire du bruit pour écouter.'],
+        aTrait(h, 'genereux') || aTrait(h, 'pacifique') ? [`On devrait laisser partir ${p}.`, '[/peur]Et s\'il revient avec une lance ?'.replace("s'il", G_(c, 's\'il', 'si elle')), 'Et s\'il revient avec du pain ?'.replace("s'il", G_(c, 's\'il', 'si elle'))] : [`Il mange notre pain, ${p}.`.replace(/^Il/, G_(c, 'Il', 'Elle')), 'Il porte notre bois.'.replace(/^Il/, G_(c, 'Il', 'Elle')), '[hausse]…Ça fait un partout.']
+      ]));
+    },
+    absent(h, a) { // quelqu'un des nôtres est prisonnier
+      const u = [h.conjoint, h.pere, h.mere, ...h.enfants].map(id => G.habs.get(id)).find(x => x && x.captif); if (!u) return null;
+      return conv('absent', '🗝️', `${h.prenom} attend ${u.prenom}`, varie('abs', [[`Tu as des nouvelles ${de_(u.prenom)} ?`, '[/tristesse]Non. Je laisse la porte ouverte, la nuit.'], [`${u.prenom} sait nager, courir et mentir.`, 'Alors ça ira.', '[/peur]Mentir mal.'], [`[/colere]J'irai chercher ${u.prenom} moi-même.`, 'Avec quoi ?', '[/tristesse]…Je ne sais pas. Avec moi.']]));
+    },
+    joug(h, a) {
+      const v = villageDe(h); if (!v || !v.joug) return null;
+      return conv('joug', '⛓️', 'parlent de leurs nouveaux maîtres', varie('jou', [['Ils ont encore pris un sac de grain.', '[/colere]Un sur huit.', '[hausse]J\'en avais caché deux.'], [`${v.nom} avait un autre drapeau, avant.`, '[//murmure]Il est sous mon lit.'], ['On dit qu\'ils partiront un jour.', 'Qui dit ça ?', '[/fierte]Moi. Tous les soirs.']]));
+    },
     morts(h, a) {
       const v = villageDe(h); if (!v || !v.menaceLoin) return null; const rh = Combat.rang(h), ra = Combat.rang(a), m = mortDe(h), pris = m && /mort-vivant|d'entre les morts|morsure/.test(m.cause || '') ? m : null;
       return conv('morts', '🧟', `${h.prenom} et ${a.prenom} parlent des morts`, varie('mrt', [
@@ -664,6 +683,7 @@ const Paroles = (() => {
         const vv = villageDe(h);
         if (vv && vv.dernierSavoir && G.temps - vv.dernierSavoir.t < AN * 2.5) p('invention', 5); if (h.metier === 'soldat') p('armes', 3.5); if (vv && vv.menaceLoin) p('morts', vv.menace ? 14 : 6); if (Combat.rang(h) >= 3 && Combat.rang(a) < 2) p('lecon', vv && vv.menaceLoin ? 9 : 3); if (vv && vv.enceinte) p('murs', vv.enceinte.finie ? 1.2 : 3);
         if (h.ame.esprit && h.ame.esprit.souci && s > 4) p('conseil', aTrait(a, 'sage') || estVieux(a) ? 24 : 15);
+        p('peuple', 2.6); p('absent', 14); if (vv && vv.nbCaptifs) p('captifs', 4); if (vv && vv.joug) p('joug', 5);
         p('ciel', 0.9 + h.ame.foi * 0.02 + (h.ame.voix ? 3 : 0) + G.vie.ciel.recent * 3); p('guerre', 5); p('faim', 7); p('bebe', 4); p('chef', 6);
         if (estVieux(h)) p('vieux', 7);
       }

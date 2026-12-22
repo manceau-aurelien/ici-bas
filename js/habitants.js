@@ -70,7 +70,7 @@ const METIERS = {
   soldat: ['Soldat', 'Soldate'], nomade: ['Nomade', 'Nomade']
 };
 
-function tirerTraits(parents) {
+function tirerTraits(parents, race) {
   const res = [];
   const n = chance(0.35) ? 3 : 2;
   const pool = Object.keys(TRAITS);
@@ -78,7 +78,7 @@ function tirerTraits(parents) {
   if (parents) for (const p of parents) if (p && p.traits && chance(0.45)) { const t = choisir(p.traits); if (TRAITS[t] && !res.includes(t)) res.push(t); }
   let essais = 0;
   while (res.length < n && essais++ < 40) {
-    const t = choisir(pool);
+    const t = race ? Peuples.tirerTrait(race) : choisir(pool); // chaque peuple a son tempérament (peuples.js)
     if (res.includes(t) || res.some(r => TRAITS[r].o === t || TRAITS[t].o === r)) continue;
     res.push(t);
   }
@@ -114,7 +114,7 @@ function creerHabitant(race, sexe, age, x, y, o = {}) {
     naissance: G.temps - age * AN, esperance: hasard(R.vie[0], R.vie[1]),
     x, y, px: x, py: y, dir: chance(0.5) ? 1 : -1, ox: hasard(-0.22, 0.22), oy: hasard(-0.14, 0.14),
     vil: 0, maison: 0, pere: o.pere || 0, mere: o.mere || 0, conjoint: 0, enfants: [],
-    traits: o.traits || tirerTraits(parents), metier: 'aucun',
+    traits: o.traits || tirerTraits(parents, race), metier: 'aucun',
     faim: hasard(0, 0.3), humeur: 65, pv: R.pv, pvMax: R.pv,
     porte: null, tache: null, act: '', anim: '', animT: 0, pasAnim: alea() * 10, bulle: null, ch: null, dedans: 0,
     bio: [], app: apparence(race, sexe, parents), malade: 0, heros: false, tues: 0, amour: null, deuil: 0, deuilDe: 0,
@@ -150,6 +150,7 @@ const accordE = h => h.sexe === 'f' ? 'e' : '';
 const villageDe = h => G.vils.get(h.vil);
 const royDe = h => { const v = G.vils.get(h.vil); return v ? G.roys.get(v.roy) : null; };
 function nomMetier(h) {
+  if (h.captif) return h.sexe === 'f' ? 'Prisonnière' : 'Prisonnier';
   if (estBebe(h)) return METIERS.bebe[0];
   if (estEnfant(h)) return METIERS.enfant[0];
   if (estVieux(h) && (h.metier === 'aucun' || !h.metier)) return METIERS.ancien[h.sexe === 'f' ? 1 : 0];
@@ -351,7 +352,7 @@ function majHabitant(h, dt) {
 }
 const INTERRUPTIBLES = new Set(['couper', 'champ', 'chasser', 'miner', 'construire', 'forger', 'prier', 'patrouiller', 'entrainer', 'sexercer', 'flaner',
   'jouer', 'bavarder', 'discussion', 'contempler', 'explorer', 'repos', 'chercherNourriture', 'pecher', 'ecouter', 'suivreParent', 'chat',
-  'attrouper', 'musique', 'danserAutour', 'neige', 'bonhomme', 'flaques', 'cerfvolant', 'planter', 'apprivoiser', 'offrir', 'prierCiel', 'etoiles', 'emerveille']);
+  'attrouper', 'musique', 'danserAutour', 'neige', 'bonhomme', 'flaques', 'cerfvolant', 'planter', 'apprivoiser', 'offrir', 'prierCiel', 'etoiles', 'emerveille', 'corvee', 'surveiller', 'compassion']);
 
 function majHumeur(h) {
   let cible = 60;
@@ -361,11 +362,13 @@ function majHumeur(h) {
   if (h.faim > 0.7) cible -= 25;
   if (h.malade) cible -= 15;
   if (h.deuil > 0) cible -= 25;
+  if (h.captif) cible -= 24;
   if (h.conjoint) cible += 8;
   if (v) {
     if (!h.maison && estAdulte(h)) cible -= 10;
     if (v.fete > 0) cible += 20;
     if (v.niveau >= 2) cible += 4;
+    if (v.joug) cible -= 9; // un village conquis
     if (G.bats.has(v.temple)) cible += 6;
     const r = G.roys.get(v.roy);
     if (r && r.guerres && r.guerres.length) cible -= 8;
@@ -383,6 +386,10 @@ function choisirTache(h) {
   const a = age(h);
   const enfant = estEnfant(h), vieux = estVieux(h);
   h.anim = '';
+  // prisonnier, libéré qui rentre chez lui, ou soldat qui ramène quelqu'un
+  if (h.captif) { h.tache = Captifs.tache(h) || { type: 'flaner', t: 0 }; return; }
+  if (h.retour && !h.vil && h.faim < 0.75) { h.tache = { type: 'rentrer', t: 0 }; return; }
+  if (h.escorte && v) { ration(h, v); h.tache = { type: 'escorter', t: 0 }; return; }
   // migration en cours
   if (h.groupe) { const g = G.groupes && G.groupes.get(h.groupe); if (g) { h.tache = g.chef === h.id ? { type: 'migrer', t: 0 } : { type: 'suivre', t: 0 }; return; } h.groupe = 0; }
   // un soldat en campagne ne rentre ni dormir ni manger : les vivres suivent l'armée, tant qu'il tient debout
@@ -435,6 +442,8 @@ function choisirTache(h) {
   // loin de chez soi après une bataille : on rentre d'abord
   if (h.metier === 'soldat' && dist2(h.x, h.y, v.x, v.y) > (v.rayon + 9) ** 2) { h.tache = { type: 'flaner', t: 0 }; return; }
   // ce qu'on a sur le cœur : prier, poursuivre son rêve, une attention pour quelqu'un
+  const tc = Captifs.tacheVillageois(h, v) || Peuples.tache(h, v, hj);
+  if (tc) { if (tc !== h.tache) h.tache = tc; return; }
   const tv = Scenes.tacheDeVie(h, v, hj);
   if (tv) { h.tache = tv; return; }
   // de temps en temps, on passe voir ses morts
@@ -540,8 +549,7 @@ function rapporter(h, t) {
   const v = villageDe(h);
   if (!h.porte) return true;
   if (!v) { if (h.porte.res === 'nourriture') { h.faim = Math.max(0, h.faim - 0.25 * h.porte.q); } h.porte = null; return true; }
-  const b = depot(v, h.porte.res);
-  if (!b) { h.porte = null; return true; }
+  const b = depot(v, h.porte.res) || { porteX: Math.floor(v.x), porteY: Math.floor(v.y) + 1 }; // le cœur du village a brûlé : on dépose sur la place
   h.act = 'rapporte ' + { bois: 'du bois', pierre: 'des pierres', fer: 'du fer', or: 'de l\'or', nourriture: 'de quoi manger' }[h.porte.res] + ' au village';
   const r = aller(h, b.porteX, b.porteY, false, b.porteX + 0.5 + h.ox * 0.5, b.porteY + 0.35);
   if (r === 'ok' || r === 'echec') {
@@ -605,8 +613,7 @@ const TACHES = {
     if (!v || v.res.nourriture < 1) { if (t.phase !== 'mange') return true; }
     if (t.phase === 'aller') {
       h.act = 'va manger';
-      const b = depot(v, 'nourriture');
-      if (!b) return true;
+      const b = depot(v, 'nourriture') || { porteX: Math.floor(v.x), porteY: Math.floor(v.y) + 1 };
       const r = aller(h, b.porteX, b.porteY, true);
       if (r === 'echec') return true;
       if (r === 'ok') { t.phase = 'mange'; t.t = 0; v.res.nourriture -= 1; bulle(h, '🍖', 1.6); }
@@ -1260,7 +1267,7 @@ const TACHES = {
 
   combattre(h, t, dt) {
     const e = G.habs.get(t.cible) || G.anis.get(t.cible);
-    if (!e || e.mort || e.dedans || t.t > 25) return true;
+    if (!e || e.mort || e.dedans || e.captif || t.t > 25) return true;
     if (h.pv < h.pvMax * Combat.seuilRepli(h) * (aTrait(h, 'courageux') ? 0.5 : 1) && (e.race || e.esp === 'zombie') && !h.heros && t.t > 1) { // trop blessé : on se replie, plus ou moins tôt selon son sang-froid
       h.ordre = null; Ame.emouvoir(h, 'peur', 5); if (chance(0.4)) Ame.dire(h, choisir(['Je rentre. JE RENTRE.', 'On se replie !', 'Pas aujourd\'hui.']), { ton: 'crie' });
       h.tache = { type: 'fuir', t: 0, dx: e.x, dy: e.y, cache: 0 }; return false;
@@ -1605,12 +1612,14 @@ function verifierDanger(h) {
   let menace = null, md = Infinity;
   const rayon = h.metier === 'soldat' ? 7 : 5;
   if (t && t.type === 'exil') return;
+  if (h.captif && h.captif.etat === 'fuite') return;
   Spatial.autour(h.x, h.y, rayon, u => {
     if (u === h || u.mort || u.dedans) return;
     let hostile = false;
     if (u.race) {
       const ru = royDe(u);
       hostile = roy && ru && ru !== roy && enGuerre(roy, ru) && !estEnfant(u);
+      if (u.captif) return;
       if (!hostile && u.enrage && u.enrage > G.temps) hostile = true;
     } else if (u.esp === 'zombie') hostile = Zombies.debout(u);
     else if (u.esp) {
@@ -1666,6 +1675,7 @@ function blesser(cible, deg, auteur) {
     cible.pv -= deg;
     cible.touche = 0.25;
     if (auteur && cible.pv > 0) Combat.blessure(cible, deg);
+    if (cible.pv <= 0 && Captifs.peut(auteur, cible, auteur && dist2(auteur.x, auteur.y, cible.x, cible.y) > 6)) { Captifs.prendre(auteur, cible); return; } // il se rend
     if (cible.pv <= 0) {
       const cause = auteur ? (auteur.race ? 'au combat, de la main ' + de_(nomComplet(auteur)) : 'dévoré' + accordE(cible) + ' par ' + (auteur.esp === 'zombie' ? (Zombies.nomDe(auteur) ? `${Zombies.nomDe(auteur)}, revenu${accordE(auteur.qui)} d'entre les morts` : 'un mort-vivant') : (ESPECES_ANI[auteur.esp].art || 'un ') + ESPECES_ANI[auteur.esp].nom.toLowerCase())) : 'de ses blessures';
       if (auteur && auteur.race) { Combat.victoire(auteur, cible); auteur.tues++; if (auteur.tues === 5) devenirVeteran(auteur); }
@@ -1708,7 +1718,7 @@ function majProjectiles(dt) {
     if (f >= 1) {
       G.projectiles.splice(k, 1);
       const tireur = G.habs.get(p.auteur);
-      if (c && !c.mort && c.phase !== 'corps') { if (tireur) Combat.frapper(tireur, c, p.deg, { tir: true, balle: p.balle }); else if (chance(0.85)) blesser(c, p.deg, null); }
+      if (c && !c.mort && c.phase !== 'corps' && !(c.captif && tireur)) { if (tireur) Combat.frapper(tireur, c, p.deg, { tir: true, balle: p.balle }); else if (chance(0.85)) blesser(c, p.deg, null); }
     }
   }
 }
@@ -1724,7 +1734,7 @@ function mourir(h, cause, tueur) {
   // fiche du défunt
   G.morts.set(h.id, {
     id: h.id, prenom: h.prenom, nom: h.nom, race: h.race, sexe: h.sexe, naissance: h.naissance, deces: G.temps, cause,
-    pere: h.pere, mere: h.mere, conjoint: h.conjoint, enfants: h.enfants.slice(), titre: h.titre, app: h.app, vilNom: v ? v.nom : '',
+    pere: h.pere, mere: h.mere, conjoint: h.conjoint, enfants: h.enfants.slice(), titre: h.titre, app: h.app, vilNom: v ? v.nom : h.captif ? h.captif.orig.nomVil : '',
     bio: h.bio, traits: h.traits, metier: h.metier, heros: h.heros, ame: Ame.trace(h), nomDe: h.nomDe || 0, eq: h.eq || null, cbt: h.cbt || null, tues: h.tues || 0, tueur: tueur && tueur.race ? tueur.id : 0
   });
   if (G.morts.size > 1400) eclaircirMorts();
@@ -1737,7 +1747,7 @@ function mourir(h, cause, tueur) {
   Esprit.mort(h, G.morts.get(h.id));
   peine(h, cause, tueur, a);
   Equipement.heriter(h, tueur);
-  if (tueur && tueur.race) { const ra = royDe(h), rb = royDe(tueur); if (ra && rb && ra !== rb && ra.pertes) { ra.pertes[rb.id] = (ra.pertes[rb.id] || 0) + 4; rb.pertes[ra.id] = (rb.pertes[ra.id] || 0) + 1; } } // chaque mort rapproche de la paix
+  if (tueur && tueur.race) { const ra = royDe(h), rb = royDe(tueur); if (ra && rb && ra !== rb && ra.pertes) { ra.pertes[rb.id] = (ra.pertes[rb.id] || 0) + 4; rb.pertes[ra.id] = (rb.pertes[ra.id] || 0) + 1; if (enGuerre(ra, rb)) compter(rb, ra, 'tues'); } } // chaque mort rapproche de la paix
   quitterMaison(h);
   if (h.groupe && G.groupes) { const g = G.groupes.get(h.groupe); if (g) { g.membres = g.membres.filter(id => id !== h.id); if (g.chef === h.id) g.chef = g.membres.find(id => { const u = G.habs.get(id); return u && estAdulte(u); }) || 0; if (!g.chef) G.groupes.delete(g.id); } }
   // tombe… sauf pour ceux qui vont se relever

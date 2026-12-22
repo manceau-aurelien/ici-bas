@@ -174,13 +174,14 @@ const Rendu = (() => {
     }
   }
 
-  function dessinerParticules(z) {
+  function dessinerMots(z) { dessinerParticules(z, true); }
+  function dessinerParticules(z, lisible) { // les mots (« esquivé ») se dessinent après la nuit, pour rester lisibles
     for (const p of particules) {
-      if (!visible(p.x, p.y, 3)) continue;
+      if (!!lisible !== (p.type === 'mot') || !visible(p.x, p.y, 3)) continue;
       const sx = (p.x - cam.x0) * z, sy = (p.y - p.z - cam.y0) * z;
       const f = p.vie / p.max;
       switch (p.type) {
-        case 'mot': if (z > 26) { const ta = clamp(z * 0.19, 10, 15); ctx.globalAlpha = Math.min(1, f * 2.2); ctx.font = `700 ${ta}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,10,0.75)'; ctx.strokeText(p.c, sx, sy); ctx.fillStyle = p.coul; ctx.fillText(p.c, sx, sy); ctx.globalAlpha = 1; } break;
+        case 'mot': if (z > 26 && lisible) { const ta = clamp(z * 0.19, 10, 15); ctx.globalAlpha = Math.min(1, f * 2.2); ctx.font = `700 ${ta}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,14,10,0.75)'; ctx.strokeText(p.c, sx, sy); ctx.fillStyle = p.coul; ctx.fillText(p.c, sx, sy); ctx.globalAlpha = 1; } break;
         case 'copeaux': case 'eclats': case 'sang': case 'terre': case 'ble': case 'debris':
           ctx.fillStyle = p.c || '#999'; const s = Math.max(1.5, z * (p.type === 'debris' ? 0.08 : 0.04)); ctx.fillRect(sx - s / 2, sy - s / 2, s, s); break;
         case 'confettis': ctx.fillStyle = p.c; ctx.save(); ctx.translate(sx, sy); ctx.rotate(p.t * 8); ctx.fillRect(-z * 0.03, -z * 0.015, z * 0.06, z * 0.03); ctx.restore(); break;
@@ -295,6 +296,7 @@ const Rendu = (() => {
       }
       ctx.strokeStyle = 'rgba(20,16,10,0.35)'; ctx.lineWidth = lw + 2; ctx.stroke();
       ctx.strokeStyle = rgba(s.r.couleur, 0.85); ctx.lineWidth = lw; ctx.stroke();
+      const sz = s.r.suzerain && G.roys.get(s.r.suzerain); if (sz) { ctx.strokeStyle = rgba(sz.couleur, 0.95); ctx.setLineDash([lw * 3, lw * 3]); ctx.stroke(); ctx.setLineDash([]); } // la frontière d'un royaume soumis porte aussi la couleur de son maître
     }
     ctx.restore();
   }
@@ -561,7 +563,10 @@ const Rendu = (() => {
         let bebe = null;
         if (h.sexe === 'f' && h.enfants.length) for (const id of h.enfants) { const b = G.habs.get(id); if (b && b.porteParent === h.id && age(b) < 1.5) { bebe = b.app.peau; break; } }
         const ligne = h.anim === 'peche' && h.tache && h.tache.ligne ? { x: (h.tache.ligne.x - cam.x0) * z, y: (h.tache.ligne.y - cam.y0) * z } : null;
-        Persos.habitant(ctx, h, sx, sy, k, t, { couleur: r ? r.couleur : '#bbbbbb', couronne: r && r.souverain === h.id, bebe, ligne, froid: s === 3, pluie: G.meteo.pluie > 0.35 && s !== 3 });
+        if (h.captif && h.captif.etat === 'route' && h.tache && h.tache.garde) { // la corde, tenue par le soldat
+          const g = G.habs.get(h.tache.garde); if (g && g.escorte === h.id && dist2(g.x, g.y, h.x, h.y) < 6) { const gx = (g.px + (g.x - g.px) * alphaInterp - cam.x0) * z, gy = (g.py + (g.y - g.py) * alphaInterp - cam.y0) * z, y1 = sy - 0.34 * z, y2 = gy - 0.36 * z; ctx.strokeStyle = '#2a1e18'; ctx.lineWidth = Math.max(1.6, z * 0.045); ctx.beginPath(); ctx.moveTo(sx, y1); ctx.quadraticCurveTo((sx + gx) / 2, Math.max(y1, y2) + 0.14 * z, gx, y2); ctx.stroke(); ctx.strokeStyle = '#d8bd86'; ctx.lineWidth = Math.max(0.9, z * 0.024); ctx.stroke(); }
+        }
+        Persos.habitant(ctx, h, sx, sy, k, t, { couleur: h.captif ? h.captif.orig.coul : r ? r.couleur : '#bbbbbb', couronne: r && r.souverain === h.id, bebe, ligne, froid: s === 3, pluie: G.meteo.pluie > 0.35 && s !== 3 });
         if (s === 3 && z > 38 && Math.random() < 0.007 && h.anim !== 'nage') ajouterParticules('souffle', e.x + h.dir * 0.17, e.y - 0.5 * RACES[h.race].taille * (estEnfant(h) ? 0.72 : 1), { vx: h.dir * 0.22 });
         if (h.touche > 0) { ctx.fillStyle = 'rgba(255,40,30,0.35)'; ctx.beginPath(); ctx.arc(sx, sy - 0.3 * z, 0.25 * z, 0, 7); ctx.fill(); }
         if (h.malade > 0 && z > 16) { ctx.fillStyle = 'rgba(120,200,80,0.6)'; ctx.beginPath(); ctx.arc(sx + 0.18 * z, sy - 0.75 * z + Math.sin(t * 3) * 2, 0.05 * z, 0, 7); ctx.fill(); }
@@ -605,6 +610,12 @@ const Rendu = (() => {
       for (let i = 1; i <= 6; i++) { const u = i / 6; ctx.lineTo(fx + u * L_, fy - Hd / 2 + Math.sin(t * 6 + u * 4 + b.id) * 1.6 * k * u); }
       for (let i = 6; i >= 0; i--) { const u = i / 6; ctx.lineTo(fx + u * L_ * (i === 6 ? 0.9 : 1), fy + Hd / 2 + Math.sin(t * 6 + u * 4 + b.id) * 1.6 * k * u - (i === 6 ? Hd * 0.3 : 0)); }
       ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    if (b.type === 'geole') { // ceux qui sont derrière les barreaux
+      let n = 0; const dedans = Captifs.liste().filter(h => h.dedans === b.id).slice(0, 5);
+      if (z > 13) for (const h of dedans) { const px = ox + (18 + (n + 0.5) * (b.w * 64 - 36) / dedans.length) * k; Persos.habitant(ctx, Object.assign({}, h, { anim: heureJour() > 0.24 && heureJour() < 0.8 ? 'assis' : 'assis', marche: false, dir: n % 2 ? -1 : 1, porte: null }), px, oy - 5 * k, k * 0.86, t, { couleur: h.captif ? h.captif.orig.coul : '#999999' }); n++; }
+      ctx.strokeStyle = b.race === 'sylvain' ? '#7d8f55' : b.race === 'orque' ? '#5b4430' : '#5a5e66'; ctx.lineWidth = Math.max(1, 3.2 * k); ctx.lineCap = 'round'; ctx.beginPath();
+      for (let i = 0; i <= 9; i++) { const px = ox + (10 + i * (b.w * 64 - 20) / 9) * k; ctx.moveTo(px, oy - 1 * k); ctx.lineTo(px, oy - 45 * k); } ctx.moveTo(ox + 8 * k, oy - 24 * k); ctx.lineTo(ox + (b.w * 64 - 8) * k, oy - 24 * k); ctx.stroke();
     }
     if (b.type === 'moulin' || b.type === 'atelier') Ages.animer(b, z, t);
     // feu du foyer
@@ -861,7 +872,9 @@ const Rendu = (() => {
         ctx.fillStyle = '#f6ecd6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(txt, sx + 8, sy - taille * 0.15);
         ctx.font = `${taille * 0.72}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(246,236,214,0.8)';
-        ctx.fillText(`${v.membres.size} hab.`, sx + 8, sy + taille * 0.62);
+        ctx.fillText(`${v.membres.size} hab.${v.nbCaptifs ? ` · ⛓️ ${v.nbCaptifs}` : ''}`, sx + 8, sy + taille * 0.62);
+        const sz = r && r.suzerain && r.capitale === v.id && G.roys.get(r.suzerain), jg = v.joug && r; // à qui ce village obéit-il ?
+        if (sz || jg) { const tx = sz ? `soumis ${auR(sz)}` : `conquis par ${leR(r)}`; ctx.font = `600 ${taille * 0.7}px system-ui, sans-serif`; const lw = ctx.measureText(tx).width + 14, yy = sy + taille * 1.55; ctx.fillStyle = 'rgba(60,20,16,0.82)'; SPR.rectArrondi(ctx, sx - lw / 2, yy - taille * 0.6, lw, taille * 1.2, taille * 0.5); ctx.fill(); ctx.strokeStyle = (sz || r).couleur; ctx.lineWidth = 1.4; ctx.stroke(); ctx.fillStyle = '#ffd9cc'; ctx.fillText(tx, sx, yy + 0.5); }
         ctx.globalAlpha = 1;
       }
     }
@@ -885,11 +898,11 @@ const Rendu = (() => {
       if (!u.race) continue;
       const fav = G.favoris.has(u.id);
       const parle = Vie.parle(u.id);
-      const montrerNom = !(parle && survol !== u.id) && (selection === u.id || survol === u.id || (fav && z > 22) || (opts.noms && z > 62));
+      const montrerNom = !(parle && survol !== u.id) && ((u.captif && z > 34) || selection === u.id || survol === u.id || (fav && z > 22) || (opts.noms && z > 62));
       if (montrerNom) {
         const taille = clamp(z * 0.2, 10, 13);
         ctx.font = `600 ${taille}px system-ui, sans-serif`;
-        const txt = (fav ? '★ ' : '') + u.prenom;
+        const txt = (fav ? '★ ' : '') + (u.captif ? '⛓️ ' : '') + u.prenom;
         const w = ctx.measureText(txt).width + 8;
         const y = sy - hauteur - taille * 0.4;
         const force = selection === u.id || survol === u.id || fav;
@@ -917,6 +930,7 @@ const Rendu = (() => {
         ctx.globalAlpha = 1;
       }
     }
+    dessinerMots(z);
     if (pinceau) {
       const [sx, sy] = versEcran(pinceau.x, pinceau.y);
       ctx.strokeStyle = pinceau.coul || 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);

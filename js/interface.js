@@ -7,7 +7,7 @@ const Interface = (() => {
   let fenetre = null;
   let filtre = 'tout';
   let categorie = 'divin';
-  let tMaj = 0, tFiche = 0, tMini = 0, tEvol = 0, tCombat = 0;
+  let tMaj = 0, tFiche = 0, tMini = 0, tEvol = 0, tCombat = 0, tDir = 0;
   let actifUI = false;
   const ICONES = { naissance: '👶', mort: '🕯️', mariage: '💍', fondation: '🏘️', royaume: '👑', guerre: '⚔️', paix: '🕊️', catastrophe: '🔥', divin: '✨', exploit: '🏅', savoir: '💡', divers: '📜' };
 
@@ -33,6 +33,7 @@ const Interface = (() => {
       const p = e.target.closest('[data-exaucer]'); if (p) exaucer(+p.dataset.exaucer);
       const ev = e.target.closest('[data-evolution]'); if (ev) { Evolution.ouvrir(+ev.dataset.evolution, 'arbre'); ouvrirFenetre('evolution'); }
     });
+    $('guerres').addEventListener('click', () => { Dirigeants.aller('guerres'); ouvrirFenetre('dirigeants'); });
     $('btnFlaner').addEventListener('click', () => flaner(!Vie.flane.actif));
     $('fiche').addEventListener('click', e => { if (e.target.closest('#fCorps [data-a="fermer"]')) fermerFiche(); });
     // liens partout (fiches, fenêtres, annonces)
@@ -77,6 +78,11 @@ const Interface = (() => {
     dessinerPouvoirs();
     Son.jouer('clic');
   }
+  function relacherPouvoir() { // on revient à l'observation, sans quitter l'onglet où l'on était
+    if (Pouvoirs.actif === 'inspecter') return false;
+    Pouvoirs.choisir('inspecter'); dessinerPouvoirs(); Rendu.pinceau = null; $('ecran').style.cursor = 'default'; Son.jouer('clic');
+    return true;
+  }
   function majAide() {
     const p = Pouvoirs.def(Pouvoirs.actif);
     $('aidePouvoir').textContent = p ? p.desc : '';
@@ -92,7 +98,7 @@ const Interface = (() => {
     flaner(false);
     for (const id of ['haut', 'bas', 'minicarte']) $(id).classList.toggle('cache', !oui);
     $('accueil').classList.toggle('cache', oui);
-    if (!oui) { fermerFenetre(); fermerFiche(); Createur.montrer(false); }
+    if (!oui) { fermerFenetre(); fermerFiche(); Createur.montrer(false); Dirigeants.majBarre(false); }
   }
 
   // --- annonces (à gauche) ---
@@ -138,7 +144,6 @@ const Interface = (() => {
     if (tMaj <= 0) { tMaj = 0.25; majHaut(); }
     if (tFiche <= 0 && fiche) { tFiche = 0.3; majFiche(); }
     if (tMini <= 0) { tMini = 0.25; majMini(); }
-    if (fenetre === 'favoris' || fenetre === 'royaumes') { fenetre._t = (fenetre._t || 0); }
   }
   function majHaut() {
     const s = indexSaison();
@@ -151,10 +156,12 @@ const Interface = (() => {
     for (const r of G.roys.values()) guerres += r.guerres.length;
     guerres /= 2;
     $('compteurs').innerHTML = `<span title="Habitants">👥 <b>${G.habs.size}</b></span><span title="Villages">🏘️ <b>${G.vils.size}</b></span><span title="Royaumes">👑 <b>${G.roys.size}</b></span>`
-      + (guerres ? `<span title="Guerres en cours">⚔️ <b>${guerres}</b></span>` : '') + (() => { const nz = Zombies.nombre(), t = Zombies.liste().length; let mo = 0; for (const h of G.habs.values()) if (h.infecte) mo++; return `<span title="Animaux">🐾 <b>${G.anis.size - t}</b></span>` + (nz ? `<span class="cz" title="Morts-vivants debout">🧟 <b>${nz}</b></span>` : '') + (mo ? `<span class="cz" title="Habitants mordus : le mal couve">🩸 <b>${mo}</b></span>` : ''); })();
+      + (guerres ? `<span title="Guerres en cours">⚔️ <b>${guerres}</b></span>` : '') + (() => { const nz = Zombies.nombre(), t = Zombies.liste().length; let mo = 0; for (const h of G.habs.values()) if (h.infecte) mo++; const np = Captifs.liste().length; return `<span title="Animaux">🐾 <b>${G.anis.size - t}</b></span>` + (nz ? `<span class="cz" title="Morts-vivants debout">🧟 <b>${nz}</b></span>` : '') + (mo ? `<span class="cz" title="Habitants mordus : le mal couve">🩸 <b>${mo}</b></span>` : '') + (np ? `<span title="Prisonniers">⛓️ <b>${np}</b></span>` : ''); })();
     document.querySelectorAll('#vitesses button').forEach(b => b.classList.toggle('actif', +b.dataset.v === Jeu.vitesse));
     if (fenetre === 'favoris') remplirFavoris();
     if (fenetre === 'prieres') remplirPrieres();
+    if (fenetre === 'dirigeants') { tDir = (tDir || 0) + 1; if (tDir % 6 === 0) Dirigeants.remplir($('fenCorps')); }
+    Dirigeants.majBarre(actifUI && !Vie.flane.actif);
     if (fenetre === 'combattants') { tCombat = (tCombat || 0) + 1; if (tCombat % 8 === 0) remplirCombattants(); }
     if (fenetre === 'evolution') { tEvol = (tEvol || 0) + 1; if (tEvol % 6 === 0) Evolution.remplir($('fenCorps')); }
     majPrieres();
@@ -284,7 +291,7 @@ const Interface = (() => {
     el.querySelector('#fTitre').textContent = (souverain ? titreSouverain(r, h) + (h.titre ? ', ' : '') : '') + (h.titre ? '« ' + h.titre + ' »' : '') + (h.nomJeuneFille ? ` (née ${h.nomJeuneFille})` : '');
     const metier = mort ? (METIERS[h.metier] || METIERS.aucun)[h.sexe === 'f' ? 1 : 0] : nomMetier(h);
     el.querySelector('#fSous').innerHTML = `${h.sexe === 'f' ? R.singF : R.sing} · ${a} an${a > 1 ? 's' : ''} · ${metier}<br>` +
-      (mort ? `<span class="mortt">${h.vilNom ? 'de ' + echapper(h.vilNom) : ''}</span>` : v ? `${lienVil(v)}${r ? ' · ' + lienRoy(r) : ''}` : '<i>sans village</i>');
+      (mort ? `<span class="mortt">${h.vilNom ? 'de ' + echapper(h.vilNom) : ''}</span>` : h.captif ? `<span class="captif-l">⛓️ ${h.sexe === 'f' ? 'prisonnière' : 'prisonnier'} à ${lienVil(G.vils.get(h.captif.vil))}</span>${h.captif.orig.nomVil ? ` · de ${echapper(h.captif.orig.nomVil)}` : ''}` : v ? `${lienVil(v)}${r ? ' · ' + lienRoy(r) : ''}` : '<i>sans village</i>');
     const fav = G.favoris.has(h.id);
     const act = el.querySelector('#fActions');
     const htmlA = `<button data-a="fav" class="${fav ? 'on' : ''}">${fav ? '★ Favori' : '☆ Favori'}</button>` + (mort ? '' : `<button data-a="suivre" class="${Rendu.cam.suivre === h.id ? 'on' : ''}">📍 ${Rendu.cam.suivre === h.id ? 'Suivi' : 'Suivre'}</button>`) + `<button data-a="fermer">✕</button>`;
@@ -294,7 +301,7 @@ const Interface = (() => {
       el.querySelector('#fJauges').innerHTML = '';
     } else {
       const activite = h.dedans ? (h.tache && h.tache.type === 'dormir' ? 'dort à la maison' : h.act || 'est à l\'intérieur') : (h.act || (estBebe(h) ? 'est porté' + accordE(h) + ' par sa mère' : 'flâne'));
-      el.querySelector('#fAct').innerHTML = `<b>${echapper(h.prenom)}</b> ${echapper(activite)}${h.infecte ? ` <span class="mordu">🩸 ${h.infecte.t / h.infecte.d > 0.62 ? 'mordu' + accordE(h) : h.infecte.etat === 'cache' ? 'mordu' + accordE(h) + ', le cache' : 'mordu' + accordE(h) + ', la fièvre monte'} · il lui reste environ ${h.infecte.t > JOUR ? (h.infecte.t / JOUR).toFixed(1).replace('.', ',') + ' jour' + (h.infecte.t >= JOUR * 2 ? 's' : '') : 'quelques heures'}</span>` : h.malade ? ' <span style="color:#9ad06a">(malade)</span>' : ''}${h.deuil > 0 ? ' <span class="mortt">(en deuil)</span>' : ''}`;
+      el.querySelector('#fAct').innerHTML = `<b>${echapper(h.prenom)}</b> ${echapper(activite)}${h.infecte ? ` <span class="mordu">🩸 ${h.infecte.t / h.infecte.d > 0.62 ? 'mordu' + accordE(h) : h.infecte.etat === 'cache' ? 'mordu' + accordE(h) + ', le cache' : 'mordu' + accordE(h) + ', la fièvre monte'} · il lui reste environ ${h.infecte.t > JOUR ? (h.infecte.t / JOUR).toFixed(1).replace('.', ',') + ' jour' + (h.infecte.t >= JOUR * 2 ? 's' : '') : 'quelques heures'}</span>` : h.malade ? ' <span style="color:#9ad06a">(malade)</span>' : ''}${h.deuil > 0 ? ' <span class="mortt">(en deuil)</span>' : ''}${h.captif ? `<br><span class="sous">Pris${h.sexe === 'f' ? 'e' : ''} en l'an ${h.captif.an} par ${echapper(h.captif.par)}. ${Captifs.avenir(h)}</span>` : ''}`;
       const j = (nom, val, coul) => `<span>${nom}</span><div class="jauge"><i style="width:${Math.round(clamp(val, 0, 1) * 100)}%;background:${coul}"></i></div>`;
       el.querySelector('#fJauges').innerHTML = j('Santé', h.pv / h.pvMax, '#e56b5a') + j('Ventre', 1 - h.faim, '#e8c46a') + j('Humeur', h.humeur / 100, '#8fd06a') + (h.ame && h.ame.voix && h.ame.esprit ? j('Confiance', h.ame.esprit.conf / 100, '#a9a0f0') : '');
     }
@@ -503,7 +510,7 @@ const Interface = (() => {
   // --- flâner ---
   function flaner(oui) {
     if (!oui && !Vie.flane.actif) return;
-    if (oui) { fermerFiche(); fermerFenetre(); if (Jeu.vitesse !== 1) Jeu.regler(1); infobulle(null); Rendu.survol = 0; }
+    if (oui) { fermerFiche(); fermerFenetre(); if (Jeu.vitesse > 1 || !Jeu.vitesse) Jeu.regler(1); infobulle(null); Rendu.survol = 0; }
     document.body.classList.toggle('flane', oui); $('btnFlaner').classList.toggle('actif', oui);
     Vie.flaner(oui);
   }
@@ -527,11 +534,12 @@ const Interface = (() => {
     $('fCorps').innerHTML = `<div class="fiche-tete"><canvas class="blason" id="blasonV" width="80" height="96"></canvas><div><h3>${echapper(v.nom)}</h3>
       <div class="sous">${NIVEAUX_VILLAGE[v.niveau]} ${RACES[v.race].nom.toLowerCase()} · fondé en l'an ${Math.floor(v.fondation / AN) + 1}<br>${r ? lienRoy(r) + (r.capitale === v.id ? ' · capitale' : '') : ''}</div>
       <div class="actions"><button data-lien="vil:${v.id}">📍 Aller voir</button><button data-a="fermer">✕</button></div></div></div>
-      <div class="activite">${membres.length} habitants${chef ? ' · ' + (chef.sexe === 'f' ? 'cheffe' : 'chef') + ' : ' + lienHab(chef.id) : ''}${v.fete > 0 ? ' · 🎉 fête !' : ''}${v.feux ? ' · 🔥 incendie !' : ''}${v.nomCiel ? `<br><span class="sous">Ici, on t'appelle « ${echapper(v.nomCiel)} ».</span>` : ''}</div>
+      ${v.joug ? `<div class="d-ligne soumis-l">⛓️ Village conquis en l'an ${v.joug.an}, pris ${v.joug.genre === 'f' ? 'à la' : 'au'} ${echapper(v.joug.de)}.</div>` : ''}<div class="activite">${membres.length} habitants${v.nbCaptifs ? ` et ${accord(v.nbCaptifs, 'prisonnier')}` : ''}${chef ? ' · ' + (chef.sexe === 'f' ? 'cheffe' : 'chef') + ' : ' + lienHab(chef.id) : ''}${v.fete > 0 ? ' · 🎉 fête !' : ''}${v.feux ? ' · 🔥 incendie !' : ''}${v.nomCiel ? `<br><span class="sous">Ici, on t'appelle « ${echapper(v.nomCiel)} ».</span>` : ''}</div>
       ${v.savoirs ? `<div class="ev-mini" data-evolution="${v.id}"><span>${AGES[Savoirs.age(v)].ic} <b>${AGES[Savoirs.age(v)].nom}</b>${VOIES[v.voie] ? ` · ${VOIES[v.voie].ic} ${VOIES[v.voie].nom.replace('la ', '')}` : ''}</span><small>${v.recherche ? `On cherche ${echapper(Savoirs.nomMin(v.recherche.id, v.race))}. ` : ''}Voir leur évolution ›</small></div>` : ''}
       <h4>Réserves</h4><div class="ressources">${res}</div>
       <h4>Métiers</h4><div class="traits">${Object.entries(metiers).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="trait">${(METIERS[m] || [m])[0]} × ${n}</span>`).join('')}</div>
       <h4>Bâtiments</h4><div class="traits">${Object.entries(bats).map(([n, c]) => `<span class="trait">${n}${c > 1 ? ' × ' + c : ''}</span>`).join('')}${chantiers.map(b => `<span class="trait">🚧 ${nomBatiment(b)} ${Math.round(b.prog * 100)} %</span>`).join('')}</div>
+      ${v.nbCaptifs ? `<h4>Prisonniers</h4><div class="famille">${Captifs.de(v).map(h => lienHab(h.id) + ` <span class="sous">${h.captif.orig.nomVil ? 'de ' + echapper(h.captif.orig.nomVil) : ''}</span>`).join('<br>')}</div>` : ''}
       <h4>Habitants</h4><div class="famille">${membres.sort((a, b) => a.naissance - b.naissance).slice(0, 60).map(h => lienHab(h.id) + ` <span class="sous">${Math.floor(age(h))} ans</span>`).join('<br>')}</div>`;
     if (r) dessinerBlason($('blasonV'), r);
   }
@@ -551,6 +559,8 @@ const Interface = (() => {
       <div class="sous">${RACES[r.race].nom} · fondé en l'an ${Math.floor(r.fondation / AN) + 1}<br>${populationRoyaume(r)} habitants · ${accord(vils.length, 'village')}</div>
       <div class="actions"><button data-lien="roy:${r.id}">📍 Capitale</button><button data-a="fermer">✕</button></div></div></div>
       <div class="activite">${s ? titreSouverain(r, s) + ' : ' + lienHab(s.id) : 'Le trône est vide'}${r.dynastie ? ' · dynastie ' + echapper(r.dynastie) : ''}</div>
+      <div class="d-ligne">${CULTURES[r.race].ic} <b>${CULTURES[r.race].nom}</b>. ${echapper(CULTURES[r.race].txt)}</div>
+      ${r.suzerain && G.roys.has(r.suzerain) ? `<div class="d-ligne soumis-l">⛓️ Soumis à ${lienRoy(G.roys.get(r.suzerain))} depuis l'an ${r.soumisAn}.</div>` : ''}${vassauxDe(r).length ? `<div class="d-ligne">👑 A soumis ${vassauxDe(r).map(lienRoy).join(', ')}.</div>` : ''}
       <h4>Villages</h4><div class="famille">${vils.map(v => lienVil(v) + ` <span class="sous">${v.membres.size} hab.${r.capitale === v.id ? ' · capitale' : ''}</span>`).join('<br>')}</div>
       <h4>Voisins</h4><div>${rel.join('') || '<span class="vide">Aucun contact</span>'}</div>
       <h4>Souverains</h4><div class="famille">${(r.souverains || []).slice().reverse().slice(0, 12).map(x => `${lienHab(x.id, x.nom)} <span class="sous">depuis l'an ${x.debut}</span>`).join('<br>')}</div>`;
@@ -565,6 +575,7 @@ const Interface = (() => {
       <div class="sous">${v ? lienVil(v) : '<i>abandonné</i>'}${b.prog < 1 ? ` · 🚧 en chantier (${Math.round(b.prog * 100)} %)` : ''}</div>
       <div class="actions"><button data-a="fermer">✕</button></div>
       <div class="jauges"><span>Solidité</span><div class="jauge"><i style="width:${Math.round(b.pv / b.pvMax * 100)}%;background:#8fd06a"></i></div></div>
+      ${b.type === 'geole' && v ? `<h4>Prisonniers</h4><div class="famille">${Captifs.de(v).map(h => lienHab(h.id) + ` <span class="sous">${h.dedans === b.id ? 'à l\'intérieur' : echapper(h.act || '')}</span>`).join('<br>') || '<span class="vide">Personne</span>'}</div>` : ''}
       ${b.type === 'maison' ? `<h4>Ceux qui y vivent (${hab.length}/${capacite(b)})</h4><div class="famille">${hab.map(id => lienHab(id)).join('<br>') || '<span class="vide">Personne</span>'}</div>` : ''}`;
   }
 
@@ -639,9 +650,9 @@ const Interface = (() => {
     fenetre = nom;
     $('fenetre').classList.remove('cache'); $('fenetre').classList.toggle('large', nom === 'evolution'); $('fenCorps')._ev = $('fenCorps')._p = '';
     document.querySelectorAll('[data-fen]').forEach(b => b.classList.toggle('actif', b.dataset.fen === nom));
-    const titres = { chronique: 'Chronique du monde', royaumes: 'Les royaumes', favoris: 'Tes favoris', combattants: 'Les combattants', courbes: 'Courbes de population', prieres: 'Les prières', evolution: 'L\'évolution des villages', options: 'Options et sauvegardes' };
+    const titres = { chronique: 'Chronique du monde', dirigeants: 'Qui dirige ce monde', favoris: 'Tes favoris', combattants: 'Les combattants', courbes: 'Courbes de population', prieres: 'Les prières', evolution: 'L\'évolution des villages', options: 'Options et sauvegardes' };
     $('fenTitre').textContent = titres[nom];
-    ({ chronique: remplirChronique, royaumes: remplirRoyaumes, favoris: remplirFavoris, combattants: remplirCombattants, prieres: remplirPrieres, evolution: () => Evolution.remplir($('fenCorps')), courbes: remplirCourbes, options: remplirOptions })[nom]();
+    ({ chronique: remplirChronique, dirigeants: () => Dirigeants.remplir($('fenCorps'), true), favoris: remplirFavoris, combattants: remplirCombattants, prieres: remplirPrieres, evolution: () => Evolution.remplir($('fenCorps')), courbes: remplirCourbes, options: remplirOptions })[nom]();
   }
   function fermerFenetre() { fenetre = null; Evolution.arreter(); $('fenetre').classList.add('cache'); document.querySelectorAll('[data-fen]').forEach(b => b.classList.remove('actif')); }
 
@@ -668,21 +679,6 @@ const Interface = (() => {
       const qui = (e.qui || []).find(id => G.habs.has(id) || G.morts.has(id));
       if (qui) ouvrir({ type: 'hab', id: qui }, false);
     });
-  }
-
-  function remplirRoyaumes() {
-    const roys = [...G.roys.values()].sort((a, b) => populationRoyaume(b) - populationRoyaume(a));
-    const corps = $('fenCorps');
-    corps.innerHTML = roys.map(r => {
-      const s = G.habs.get(r.souverain);
-      const guerres = r.guerres.map(id => G.roys.get(id)).filter(Boolean);
-      const allies = r.alliances.map(id => G.roys.get(id)).filter(Boolean);
-      return `<div class="carte-roy" data-lien="roy:${r.id}"><canvas class="blason" width="80" height="96" data-blason="${r.id}"></canvas><div>
-        <h3>${echapper(r.nom)}</h3><div class="sous">${RACES[r.race].nom} · ${populationRoyaume(r)} habitants · ${accord(villagesDe(r).length, 'village')}<br>
-        ${s ? titreSouverain(r, s) + ' ' + echapper(s.prenom + ' ' + s.nom) : 'trône vide'} · depuis l'an ${Math.floor(r.fondation / AN) + 1}</div>
-        <div>${guerres.map(o => `<span class="rel guerre">⚔️ ${echapper(o.nom)}</span>`).join('')}${allies.map(o => `<span class="rel alliance">🤝 ${echapper(o.nom)}</span>`).join('')}</div></div></div>`;
-    }).join('') || '<div class="vide">Aucun royaume pour l\'instant. Fais naître un peuple (onglet « Peuples »).</div>';
-    corps.querySelectorAll('[data-blason]').forEach(c => dessinerBlason(c, G.roys.get(+c.dataset.blason)));
   }
 
   function remplirFavoris() {
@@ -763,5 +759,5 @@ const Interface = (() => {
     } catch (e) { }
   }
 
-  return { init, retour, parlerA, parlerFiche, nouvellePriere, flaner, legende, exaucer, basculerFenetre, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
+  return { init, relacherPouvoir, retour, parlerA, parlerFiche, nouvellePriere, flaner, legende, exaucer, basculerFenetre, annoncer, message, infobulle, maj, ouvrir, fermerFiche, fermerFenetre, montrerJeu, choisirPouvoir, get fiche() { return fiche; }, get fenetre() { return fenetre; }, dessinerBlason, echapper };
 })();
